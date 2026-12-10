@@ -1,93 +1,1277 @@
-import { useState } from 'react'
-import './App.css'
+import { useRef, useState } from 'react'
 
-const productsSeed = [
-  { id: 1, name: 'عباية مخملية ذهبية', size: 'فري سايز', color: 'أسود', stock: 4, buy: 320, sell: 580, commission: 45, image: 'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&w=500&q=80' },
-  { id: 2, name: 'فستان سهرة ساتان', size: 'M', color: 'كريمي', stock: 2, buy: 410, sell: 790, commission: 65, image: 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?auto=format&fit=crop&w=500&q=80' },
-  { id: 3, name: 'طقم قطعتين كلاسيكي', size: 'L', color: 'بيج', stock: 8, buy: 260, sell: 520, commission: 40, image: 'https://images.unsplash.com/photo-1581044777550-4cfa607417b9?auto=format&fit=crop&w=500&q=80' },
+/* ------------------------------------------------------------------ */
+/*  Utilities                                                          */
+/* ------------------------------------------------------------------ */
+
+const STORAGE = 'fashion-store-v2'
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+
+const money = (n) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} ج.م`
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const todayKey = () => iso(new Date())
+const monthKey = (date) => (date || '').slice(0, 7)
+const uid = () => Math.random().toString(36).slice(2, 9)
+
+const ICONS = {
+  home: ['M3 11 12 3l9 8v10h-6v-6H9v6H3z'],
+  products: ['M12 2 22 12 12 22 2 12Z'],
+  sales: ['M6 2h12v20l-3-2-3 2-3-2-3 2z', 'M9 8h6', 'M9 12h6'],
+  purchases: ['M12 3v10', 'm8 9 4 4 4-4', 'M5 16v5h14v-5'],
+  returns: ['M9 14 4 9l5-5', 'M4 9h10a6 6 0 0 1 0 12h-3'],
+  customers: ['M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4 21a8 8 0 0 1 16 0'],
+  debt: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', 'M12 7v5l3 2'],
+  agents: ['M12 2l3 6.4 7 1-5 4.8 1.2 6.8L12 17.7 5.8 21 7 14.2l-5-4.8 7-1z'],
+  users: ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M1 21a8 8 0 0 1 16 0', 'M17 3.5a4 4 0 0 1 0 7.5', 'M22 21a8 8 0 0 0-5-7.4'],
+  reports: ['M4 20V10', 'M10 20V4', 'M16 20v-7', 'M2 20h20'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  bell: ['M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9', 'M13.7 21a2 2 0 0 1-3.4 0'],
+  search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', 'm21 21-4.3-4.3'],
+  whatsapp: ['M12 2a10 10 0 0 0-8.6 15L2 22l5.2-1.4A10 10 0 1 0 12 2Z', 'M8.5 7.5c.5-.5 1 0 1.3.6l.5 1c.2.4-.3 1-.6 1.3-.2.3-.3.5-.1.9.5.9 1.7 2 2.6 2.4.4.2.6.1.9-.1.3-.3.9-.8 1.3-.6l1 .5c.6.3 1.1.8.6 1.3-.6.6-1.6 1.2-2.6 1-1.4-.3-3.3-1.4-4.6-2.7-1.3-1.3-2.4-3.2-2.7-4.6-.2-1 .4-2 1-2.6Z'],
+  print: ['M6 9V3h12v6', 'M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2', 'M6 14h12v7H6z'],
+}
+
+function Icon({ name, size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {(ICONS[name] || ICONS.home).map((d, i) => <path key={i} d={d} />)}
+    </svg>
+  )
+}
+
+const NAV = [
+  ['home', 'الرئيسية', 'home'],
+  ['products', 'المنتجات', 'products'],
+  ['sales', 'المبيعات', 'sales'],
+  ['purchases', 'المشتريات', 'purchases'],
+  ['returns', 'المرتجعات', 'returns'],
+  ['customers', 'العميلات', 'customers'],
+  ['debt', 'الديون والسداد', 'debt'],
+  ['agents', 'المسوقات', 'agents'],
+  ['users', 'الحسابات', 'users'],
+  ['reports', 'التقارير', 'reports'],
 ]
 
-const nav = [
-  ['home', 'الرئيسية', '⌂'], ['products', 'المنتجات', '◆'], ['sales', 'المبيعات', '₪'], ['purchases', 'المشتريات', '↓'], ['returns', 'المرتجعات', '↩'], ['customers', 'العميلات', '♙'], ['debt', 'الديون والسداد', '◉'], ['agents', 'المسوقات', '★'], ['users', 'الحسابات', '⚙'], ['reports', 'التقارير', '▥'],
-]
+const PAGE_TITLES = Object.fromEntries(NAV.map(([key, label]) => [key, label]))
 
-function format(n) { return new Intl.NumberFormat('ar-EG').format(n) }
+const LEVELS = [
+  { name: 'ذهبي', min: 30000, bonus: 5 },
+  { name: 'فضي', min: 15000, bonus: 2 },
+  { name: 'برونزي', min: 0, bonus: 0 },
+]
+const levelOf = (agent) => LEVELS.find((l) => agent.salesTotal >= l.min)
+
+/* ------------------------------------------------------------------ */
+/*  Seed data                                                          */
+/* ------------------------------------------------------------------ */
+
+function seedData() {
+  const now = new Date()
+  const back = (m, day) => iso(new Date(now.getFullYear(), now.getMonth() - m, day))
+
+  const products = [
+    { id: 'p1', name: 'عباية مخملية ذهبية', size: 'فري سايز', color: 'أسود', stock: 4, buy: 320, sell: 580, commission: 45, image: '' },
+    { id: 'p2', name: 'فستان سهرة ساتان', size: 'M', color: 'كريمي', stock: 2, buy: 410, sell: 790, commission: 65, image: '' },
+    { id: 'p3', name: 'طقم قطعتين كلاسيكي', size: 'L', color: 'بيج', stock: 8, buy: 260, sell: 520, commission: 40, image: '' },
+    { id: 'p4', name: 'شال حريري مطبوع', size: 'فري سايز', color: 'ذهبي', stock: 12, buy: 90, sell: 210, commission: 18, image: '' },
+    { id: 'p5', name: 'حقيبة جلد صغيرة', size: 'فري سايز', color: 'بني', stock: 3, buy: 180, sell: 390, commission: 30, image: '' },
+    { id: 'p6', name: 'قفطان مطرز', size: 'M', color: 'أخضر زيتي', stock: 5, buy: 350, sell: 640, commission: 50, image: '' },
+  ]
+
+  const agents = [
+    { id: 'a1', name: 'نور سالم', phone: '010 4455 2211', salesTotal: 34400, commissionDue: 750, paid: 2300 },
+    { id: 'a2', name: 'سارة عادل', phone: '011 7720 1944', salesTotal: 18200, commissionDue: 520, paid: 1100 },
+    { id: 'a3', name: 'هاجر محمد', phone: '012 8833 0109', salesTotal: 8600, commissionDue: 230, paid: 400 },
+  ]
+
+  const customers = [
+    { id: 'c1', name: 'ليلى محمد', phone: '010 2458 6391', purchases: 12480, balance: 0 },
+    { id: 'c2', name: 'داليا حسن', phone: '011 7720 1944', purchases: 5320, balance: 790 },
+    { id: 'c3', name: 'ريم خالد', phone: '010 3912 5508', purchases: 8760, balance: 0 },
+    { id: 'c4', name: 'مريم علي', phone: '012 5001 8812', purchases: 4200, balance: 1460 },
+  ]
+
+  const mk = (m, day, extra) => ({
+    id: uid(), invoice: '', date: back(m, day), qty: 1, paid: 0, status: 'مدفوعة', returnedQty: 0,
+    customerName: '', agentName: '', productName: '', ...extra,
+  })
+
+  const sales = [
+    mk(5, 12, { invoice: 'INV-1040', customerId: 'c1', customerName: 'ليلى محمد', agentId: 'a1', agentName: 'نور سالم', productId: 'p1', productName: 'عباية مخملية ذهبية', total: 5800, profit: 1900, commission: 380 }),
+    mk(4, 8, { invoice: 'INV-1041', customerId: 'c3', customerName: 'ريم خالد', agentId: 'a1', agentName: 'نور سالم', productId: 'p2', productName: 'فستان سهرة ساتان', total: 6200, profit: 2100, commission: 400 }),
+    mk(3, 21, { invoice: 'INV-1042', customerId: 'c2', customerName: 'داليا حسن', agentId: 'a2', agentName: 'سارة عادل', productId: 'p3', productName: 'طقم قطعتين كلاسيكي', total: 5400, profit: 1700, commission: 360 }),
+    mk(2, 4, { invoice: 'INV-1043', customerId: 'c1', customerName: 'ليلى محمد', agentId: 'a1', agentName: 'نور سالم', productId: 'p2', productName: 'فستان سهرة ساتان', total: 7100, profit: 2400, commission: 480 }),
+    mk(1, 17, { invoice: 'INV-1044', customerId: 'c4', customerName: 'مريم علي', agentId: 'a2', agentName: 'سارة عادل', productId: 'p1', productName: 'عباية مخملية ذهبية', total: 6800, profit: 2200, commission: 450 }),
+    mk(0, 2, { invoice: 'INV-1045', customerId: 'c3', customerName: 'ريم خالد', agentId: 'a3', agentName: 'هاجر محمد', productId: 'p6', productName: 'قفطان مطرز', total: 2450, profit: 800, commission: 160 }),
+    mk(0, 9, { invoice: 'INV-1046', customerId: 'c2', customerName: 'داليا حسن', agentId: 'a1', agentName: 'نور سالم', productId: 'p2', productName: 'فستان سهرة ساتان', total: 790, profit: 250, commission: 65, paid: 0, status: 'آجل' }),
+    mk(0, 9, { invoice: 'INV-1047', customerId: 'c1', customerName: 'ليلى محمد', agentId: 'a1', agentName: 'نور سالم', productId: 'p1', productName: 'عباية مخملية ذهبية', total: 580, profit: 260, commission: 45, paid: 580 }),
+    mk(0, 9, { invoice: 'INV-1048', customerId: 'c3', customerName: 'ريم خالد', agentId: 'a2', agentName: 'سارة عادل', productId: 'p3', productName: 'طقم قطعتين كلاسيكي', total: 1040, profit: 520, commission: 80, qty: 2, paid: 1040 }),
+  ]
+
+  const purchases = [
+    { id: uid(), supplier: 'مورد الأناقة', productName: 'طقم قطعتين كلاسيكي', qty: 5, cost: 260, date: back(1, 10) },
+    { id: uid(), supplier: 'بيت الحرير', productName: 'شال حريري مطبوع', qty: 10, cost: 90, date: back(0, 5) },
+  ]
+
+  const returns = [
+    { id: uid(), invoice: 'INV-1040', customerName: 'ريم خالد', productName: 'شال حريري مطبوع', qty: 1, amount: 210, reason: 'مقاس غير مناسب', date: back(1, 22) },
+  ]
+
+  return {
+    products, agents, customers, sales, purchases, returns,
+    payments: [], payouts: [],
+    supplierDebt: 12500,
+    counter: 1049,
+  }
+}
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE)
+    if (!raw) return seedData()
+    const data = JSON.parse(raw)
+    if (!data.products || !data.sales) return seedData()
+    return data
+  } catch {
+    return seedData()
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Export helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+function printDocument(title, html) {
+  const w = window.open('', '_blank')
+  if (!w) return
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${title}</title>
+    <style>
+      body{font-family:'Segoe UI',Tahoma,sans-serif;padding:36px;color:#16150F;max-width:760px;margin:auto}
+      h1{font-size:22px;margin:0}
+      table{width:100%;border-collapse:collapse;margin-top:20px}
+      th,td{border-bottom:1px solid #E3DDCF;padding:10px 8px;text-align:right;font-size:12px}
+      th{background:#F5F1E8;font-weight:600;color:#6b685c}
+      .gold{color:#B08D4F}
+      footer{margin-top:28px;text-align:center;font-size:10px;color:#8B887B}
+    </style></head><body>${html}</body></html>`)
+  w.document.close()
+  w.focus()
+  setTimeout(() => w.print(), 300)
+}
+
+function downloadCSV(filename, rows) {
+  const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n')
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+function invoiceText(sale, customer) {
+  return [
+    `فاتورة ${sale.invoice} — نور فاشن`,
+    `العميلة: ${customer?.name || sale.customerName || 'عميلة نقدية'}`,
+    `القطعة: ${sale.productName} × ${sale.qty}`,
+    `الإجمالي: ${money(sale.total)}`,
+    `المدفوع: ${money(sale.paid)}`,
+    `المتبقي: ${money(sale.total - sale.paid)}`,
+    'شكراً لتعاملكم معنا 🌙',
+  ].join('\n')
+}
+
+function sendWhatsApp(sale, customer) {
+  const phone = (customer?.phone || '').replace(/\D/g, '')
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(invoiceText(sale, customer))}`, '_blank', 'noopener')
+}
+
+function printSale(sale, db) {
+  const customer = db.customers.find((c) => c.id === sale.customerId)
+  const html = `
+    <header style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #B08D4F;padding-bottom:16px">
+      <div><h1>نور فاشن</h1><p class="gold" style="margin:4px 0 0;font-size:11px">إدارة متجر الأزياء</p></div>
+      <div style="text-align:left"><strong>${sale.invoice}</strong><p style="margin:4px 0 0;font-size:11px;color:#8B887B">${sale.date}</p></div>
+    </header>
+    <table>
+      <tr><th>العميلة</th><td>${customer?.name || sale.customerName || 'عميلة نقدية'}</td></tr>
+      <tr><th>المسوقة</th><td>${sale.agentName || 'بدون'}</td></tr>
+      <tr><th>القطعة</th><td>${sale.productName}</td></tr>
+      <tr><th>الكمية</th><td>${sale.qty}</td></tr>
+      <tr><th>الإجمالي</th><td>${money(sale.total)}</td></tr>
+      <tr><th>المدفوع</th><td>${money(sale.paid)}</td></tr>
+      <tr><th>المتبقي</th><td>${money(sale.total - sale.paid)}</td></tr>
+    </table>
+    <footer>شكراً لتعاملكم معنا</footer>`
+  printDocument(`فاتورة ${sale.invoice}`, html)
+}
+
+/* ------------------------------------------------------------------ */
+/*  App                                                                */
+/* ------------------------------------------------------------------ */
 
 export default function App() {
+  const [db, setDb] = useState(loadData)
   const [page, setPage] = useState('home')
-  const [products, setProducts] = useState(() => JSON.parse(localStorage.getItem('fashion-products') || 'null') || productsSeed)
   const [modal, setModal] = useState(null)
   const [toast, setToast] = useState('')
+  const toastTimer = useRef(0)
 
-  const saveProducts = (next) => { setProducts(next); localStorage.setItem('fashion-products', JSON.stringify(next)) }
-  const notify = (text) => { setToast(text); setTimeout(() => setToast(''), 2600) }
+  const notify = (text) => {
+    setToast(text)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 3200)
+  }
 
-  const addProduct = (event) => {
-    event.preventEvent?.()
-    event.preventDefault()
-    const d = new FormData(event.currentTarget)
-    const item = {
-      id: Date.now(), name: d.get('name'), size: d.get('size'), color: d.get('color'), stock: Number(d.get('stock')), buy: Number(d.get('buy')), sell: Number(d.get('sell')), commission: Number(d.get('commission')),
-      image: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?auto=format&fit=crop&w=500&q=80'
-    }
-    saveProducts([item, ...products]); setModal(null); notify('تمت إضافة القطعة للمخزون')
+  const mutate = (fn) =>
+    setDb((prev) => {
+      const next = fn(JSON.parse(JSON.stringify(prev)))
+      localStorage.setItem(STORAGE, JSON.stringify(next))
+      return next
+    })
+
+  const addProduct = (p) => {
+    mutate((d) => { d.products.unshift({ ...p, id: uid() }) })
+    notify('تمت إضافة القطعة إلى المخزون')
+  }
+
+  const addCustomer = (c) => {
+    mutate((d) => { d.customers.unshift({ ...c, id: uid(), purchases: 0 }) })
+    notify('تمت إضافة العميلة')
+  }
+
+  const addSale = (s) => {
+    mutate((d) => {
+      const product = d.products.find((p) => p.id === s.productId)
+      const agent = d.agents.find((a) => a.id === s.agentId)
+      const customer = d.customers.find((c) => c.id === s.customerId)
+      if (product) product.stock = Math.max(0, product.stock - s.qty)
+      if (agent) { agent.salesTotal += s.total; agent.commissionDue += s.commission }
+      if (customer) { customer.purchases += s.total; customer.balance += s.remaining }
+      d.sales.unshift({
+        ...s, id: uid(), invoice: `INV-${d.counter}`, date: todayKey(), returnedQty: 0,
+        agentName: agent?.name || 'بدون', customerName: customer?.name || 'عميلة نقدية',
+      })
+      d.counter += 1
+    })
+    notify('تم تسجيل البيع: خُصم المخزون وحُسبت العمولة')
+  }
+
+  const addPurchase = (p) => {
+    mutate((d) => {
+      const product = d.products.find((item) => item.id === p.productId)
+      if (product) product.stock += p.qty
+      d.supplierDebt += p.qty * p.cost
+      d.purchases.unshift({ id: uid(), supplier: p.supplier, productName: product?.name, qty: p.qty, cost: p.cost, date: todayKey() })
+    })
+    notify('تم تسجيل فاتورة الشراء وزاد المخزون')
+  }
+
+  const addReturn = (r) => {
+    mutate((d) => {
+      const sale = d.sales.find((s) => s.id === r.saleId)
+      if (!sale) return
+      const ratio = r.qty / sale.qty
+      const amount = Math.round(sale.total * ratio)
+      const commissionBack = Math.round(sale.commission * ratio)
+      const product = d.products.find((p) => p.id === sale.productId)
+      if (product) product.stock += r.qty
+      const agent = d.agents.find((a) => a.id === sale.agentId)
+      if (agent) {
+        agent.commissionDue = Math.max(0, agent.commissionDue - commissionBack)
+        agent.salesTotal = Math.max(0, agent.salesTotal - amount)
+      }
+      const customer = d.customers.find((c) => c.id === sale.customerId)
+      if (customer) customer.balance = Math.max(0, customer.balance - amount)
+      sale.returnedQty = (sale.returnedQty || 0) + r.qty
+      d.returns.unshift({
+        id: uid(), invoice: sale.invoice, customerName: sale.customerName,
+        productName: sale.productName, qty: r.qty, amount, reason: r.reason, date: todayKey(),
+      })
+    })
+    notify('تم تسجيل المرتجع وأُعيدت القطع للمخزون')
+  }
+
+  const addPayment = (p) => {
+    mutate((d) => {
+      if (p.kind === 'customer') {
+        const c = d.customers.find((x) => x.id === p.targetId)
+        if (!c) return
+        const amount = Math.min(p.amount, c.balance)
+        c.balance -= amount
+        d.payments.unshift({ id: uid(), kind: 'customer', name: c.name, amount, date: todayKey() })
+      } else {
+        const amount = Math.min(p.amount, d.supplierDebt)
+        d.supplierDebt -= amount
+        d.payments.unshift({ id: uid(), kind: 'supplier', name: 'الموردون', amount, date: todayKey() })
+      }
+    })
+    notify('تم تسجيل السداد')
+  }
+
+  const payoutAgent = (p) => {
+    mutate((d) => {
+      const a = d.agents.find((x) => x.id === p.agentId)
+      if (!a) return
+      const amount = Math.min(p.amount, a.commissionDue)
+      a.commissionDue -= amount
+      a.paid += amount
+      d.payouts.unshift({ id: uid(), name: a.name, amount, date: todayKey() })
+    })
+    notify('تم صرف العمولة')
+  }
+
+  const resetData = () => {
+    localStorage.removeItem(STORAGE)
+    window.location.reload()
+  }
+
+  const primary = {
+    products: ['إضافة قطعة', 'product'],
+    sales: ['بيع جديد', 'sale'],
+    purchases: ['شراء جديد', 'purchase'],
+    returns: ['مرتجع جديد', 'return'],
+    customers: ['إضافة عميلة', 'customer'],
+    debt: ['تسجيل سداد', 'payment'],
+  }[page]
+
+  const modals = {
+    product: { title: 'إضافة قطعة جديدة', body: <ProductForm onSave={addProduct} onClose={() => setModal(null)} /> },
+    sale: { title: 'تسجيل عملية بيع', body: <SaleForm db={db} onSave={addSale} onClose={() => setModal(null)} /> },
+    purchase: { title: 'فاتورة شراء من المورد', body: <PurchaseForm db={db} onSave={addPurchase} onClose={() => setModal(null)} /> },
+    return: { title: 'تسجيل مرتجع', body: <ReturnForm db={db} onSave={addReturn} onClose={() => setModal(null)} /> },
+    customer: { title: 'إضافة عميلة', body: <CustomerForm onSave={addCustomer} onClose={() => setModal(null)} /> },
+    payment: { title: 'تسجيل سداد', body: <PaymentForm db={db} initial={modal?.payload} onSave={addPayment} onClose={() => setModal(null)} /> },
+    payout: { title: 'صرف عمولة مسوقة', body: <PayoutForm db={db} initial={modal?.payload} onSave={payoutAgent} onClose={() => setModal(null)} /> },
   }
 
   return (
-    <div className="app" dir="rtl">
+    <div className="app">
       <aside className="sidebar">
-        <div className="brand"><div className="brand-mark">ن</div><div><strong>نور فاشن</strong><span>إدارة المتجر</span></div></div>
-        <nav>{nav.map(([key, label, icon]) => <button key={key} className={page === key ? 'active' : ''} onClick={() => setPage(key)}><span className="nav-icon">{icon}</span>{label}</button>)}</nav>
-        <div className="profile"><div className="avatar">م</div><div><strong>منى أحمد</strong><span>مديرة المتجر</span></div><button title="المزيد">⋮</button></div>
+        <div className="brand">
+          <div className="brand-mark">ن</div>
+          <div>
+            <div className="brand-name">نور فاشن</div>
+            <div className="brand-sub">إدارة المتجر</div>
+          </div>
+        </div>
+
+        <nav className="nav" aria-label="التنقل الرئيسي">
+          {NAV.map(([key, label, icon]) => (
+            <button key={key} type="button" className={page === key ? 'active' : ''} onClick={() => setPage(key)} aria-current={page === key ? 'page' : undefined}>
+              <Icon name={icon} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="profile">
+          <div className="avatar">م</div>
+          <div>
+            <div className="profile-name">منى أحمد</div>
+            <div className="profile-role">مديرة المتجر</div>
+          </div>
+        </div>
       </aside>
 
       <main>
-        <header className="topbar"><div><span className="eyebrow">الخميس، 10 ديسمبر</span><h1>{{home:'الملخص اليومي', products:'المنتجات والمخزون', sales:'المبيعات', purchases:'المشتريات', returns:'المرتجعات', customers:'العميلات', debt:'الديون والسداد', agents:'المسوقات والمناديب', users:'الحسابات والصلاحيات', reports:'التقارير والتحليلات'}[page]}</h1></div><div className="top-actions"><button className="icon-btn">🔔<i /></button><button className="primary" onClick={() => setModal(page === 'products' ? 'product' : 'sale')}>＋ <span>{page === 'products' ? 'إضافة قطعة' : 'عملية جديدة'}</span></button></div></header>
+        <header className="topbar">
+          <div>
+            <div className="date">{new Date().toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+            <h1 className="page-title">{PAGE_TITLES[page]}</h1>
+          </div>
+          <div className="top-actions">
+            <button type="button" className="btn btn-outline btn-icon-only" aria-label="التنبيهات">
+              <Icon name="bell" />
+              <span className="dot" />
+            </button>
+            {primary && (
+              <button type="button" className="btn btn-primary" onClick={() => setModal({ type: primary[1] })}>
+                <Icon name="plus" size={16} />
+                <span>{primary[0]}</span>
+              </button>
+            )}
+          </div>
+        </header>
 
-        {page === 'home' && <Home products={products} setPage={setPage} />}
-        {page === 'products' && <Products products={products} setModal={setModal} />}
-        {page === 'sales' && <Sales setModal={setModal} />}
-        {page === 'purchases' && <SimplePage title="فواتير المشتريات" subtitle="كل فواتير الموردين وحركة المخزون" action="شراء جديد" setModal={setModal} />}
-        {page === 'returns' && <SimplePage title="المرتجعات" subtitle="مرتجعات المبيعات وإعادة القطع للمخزون" action="تسجيل مرتجع" setModal={setModal} />}
-        {page === 'customers' && <Customers />}
-        {page === 'debt' && <Debt />}
-        {page === 'agents' && <Agents />}
-        {page === 'users' && <Users />}
-        {page === 'reports' && <Reports />}
+        {page === 'home' && <Home db={db} go={setPage} />}
+        {page === 'products' && <Products db={db} onAdd={() => setModal({ type: 'product' })} />}
+        {page === 'sales' && <Sales db={db} onNew={() => setModal({ type: 'sale' })} />}
+        {page === 'purchases' && <Purchases db={db} onNew={() => setModal({ type: 'purchase' })} />}
+        {page === 'returns' && <Returns db={db} onNew={() => setModal({ type: 'return' })} />}
+        {page === 'customers' && <Customers db={db} onAdd={() => setModal({ type: 'customer' })} />}
+        {page === 'debt' && <Debt db={db} onPay={(payload) => setModal({ type: 'payment', payload })} />}
+        {page === 'agents' && <Agents db={db} onPayout={(payload) => setModal({ type: 'payout', payload })} />}
+        {page === 'users' && <Users onReset={resetData} />}
+        {page === 'reports' && <Reports db={db} />}
       </main>
 
-      {modal && <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && setModal(null)}><div className="modal"><div className="modal-head"><h2>{modal === 'product' ? 'إضافة قطعة جديدة' : 'تسجيل عملية بيع'}</h2><button onClick={() => setModal(null)}>×</button></div>{modal === 'product' ? <form onSubmit={addProduct} className="form-grid"><label>اسم القطعة<input name="name" required placeholder="مثال: فستان سهرة" /></label><label>المقاس<input name="size" required defaultValue="فري سايز" /></label><label>اللون<input name="color" required defaultValue="أسود" /></label><label>الكمية<input name="stock" type="number" min="0" required defaultValue="1" /></label><label>سعر الشراء<input name="buy" type="number" min="0" required /></label><label>سعر البيع<input name="sell" type="number" min="0" required /></label><label className="full">عمولة المسوقة / المندوب<input name="commission" type="number" min="0" required /></label><button className="primary full" type="submit">حفظ القطعة</button></form> : <SaleForm products={products} close={() => setModal(null)} notify={notify} />}</div></div>}
-      {toast && <div className="toast">✓ {toast}</div>}
+      {modal && (
+        <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setModal(null) }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label={modals[modal.type]?.title}>
+            <div className="modal-head">
+              <h2>{modals[modal.type]?.title}</h2>
+              <button type="button" className="close" onClick={() => setModal(null)} aria-label="إغلاق">×</button>
+            </div>
+            {modals[modal.type]?.body}
+          </div>
+        </div>
+      )}
+
+      {toast && <div className="toast" role="status">✓ {toast}</div>}
     </div>
   )
 }
 
-function Home({ products, setPage }) {
-  const low = products.filter(p => p.stock <= 4)
-  return <><section className="metrics"><Metric label="مبيعات اليوم" value="8,450" unit="ج.م" trend="↑ 12%" /><Metric label="مبيعات الشهر" value="46,280" unit="ج.م" trend="↑ 8%" /><Metric label="صافي الربح" value="12,640" unit="ج.م" trend="↑ 18%" /><Metric label="عمولات مستحقة" value="1,860" unit="ج.م" tone="gold" /></section>
-  <section className="dashboard-grid"><div className="card chart-card"><div className="card-head"><div><span className="kicker">الأداء الشهري</span><h3>تحليل المبيعات والأرباح</h3></div><select><option>آخر 6 أشهر</option></select></div><Chart /></div>
-  <div className="card debts-card"><div className="card-head"><div><span className="kicker">نظرة مالية</span><h3>الديون المستحقة</h3></div><button className="text-btn" onClick={() => setPage('debt')}>عرض الكل</button></div><DebtRow title="ديون عليك للموردين" amount="12,500" type="pay" /><DebtRow title="ديون العملاء لك" amount="8,240" type="receive" /><div className="mini-total"><span>صافي الموقف</span><strong>4,260 ج.م عليك</strong></div></div></section>
-  <section className="bottom-grid"><div className="card"><div className="card-head"><div><span className="kicker">مخزون محدود</span><h3>قطع قارب نفادها</h3></div><button className="text-btn" onClick={() => setPage('products')}>جميع القطع</button></div>{low.map(p => <div className="stock-row" key={p.id}><img src={p.image} /><div><strong>{p.name}</strong><span>{p.size} · {p.color}</span></div><span className="stock-badge">{p.stock} قطع</span></div>)}</div>
-  <div className="card"><div className="card-head"><div><span className="kicker">مؤشرات سريعة</span><h3>المستويات والأداء</h3></div></div><div className="rank-row"><div className="rank gold">ذهبي</div><div><strong>نور سالم</strong><span>مبيعات الشهر 18,400 ج.م</span></div><strong>750 ج.م عمولة</strong></div><div className="rank-row"><div className="rank silver">فضي</div><div><strong>سارة عادل</strong><span>مبيعات الشهر 11,200 ج.م</span></div><strong>520 ج.م عمولة</strong></div></div></section></>
+/* ------------------------------------------------------------------ */
+/*  Shared UI                                                          */
+/* ------------------------------------------------------------------ */
+
+function Metric({ label, value, delta, tone }) {
+  const dir = delta == null ? null : delta >= 0 ? 'up' : 'down'
+  return (
+    <div className={`metric${tone ? ` tone-${tone}` : ''}`}>
+      <div className="metric-label">{label}<span className="metric-dot" /></div>
+      <div className="metric-value">{value}</div>
+      {delta != null && (
+        <div className={`metric-delta ${dir}`}>
+          {dir === 'up' ? '↑' : '↓'} {Math.abs(delta)}% عن الشهر السابق
+        </div>
+      )}
+    </div>
+  )
 }
 
-function Metric({ label, value, unit, trend, tone }) { return <div className="metric"><div className="metric-head"><span>{label}</span><b className={tone || ''}>●</b></div><strong>{value}</strong><div className="metric-foot"><span>{unit}</span>{trend && <em>{trend} هذا الشهر</em>}</div></div> }
+function EmptyState({ title, text, onAdd, addLabel }) {
+  return (
+    <div className="empty">
+      <div className="empty-icon"><Icon name="products" size={26} /></div>
+      <h3>{title}</h3>
+      <p>{text}</p>
+      {onAdd && <button type="button" className="btn btn-primary" onClick={onAdd}><Icon name="plus" size={16} />{addLabel}</button>}
+    </div>
+  )
+}
 
-function Chart() { const bars=[52,68,48,78,64,88]; return <div className="chart"><div className="axis"><span>40k</span><span>30k</span><span>20k</span><span>10k</span><span>0</span></div><div className="bars">{bars.map((h,i)=><div className="bar-col" key={i}><div className="bar profit" style={{height:`${h*.55}%`}}/><div className="bar sales" style={{height:`${h}%`}}/><span>{['يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][i]}</span></div>)}</div></div> }
-function DebtRow({title,amount,type}) { return <div className="debt-row"><div className={`debt-icon ${type}`}>{type==='pay'?'↓':'↑'}</div><div><strong>{title}</strong><span>{type==='pay'?'للموردين':'من العميلات'}</span></div><b>{amount} ج.م</b></div> }
+function Chart({ sales }) {
+  const now = new Date()
+  const groups = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const list = sales.filter((s) => monthKey(s.date) === key)
+    return {
+      label: MONTHS[d.getMonth()],
+      total: list.reduce((n, s) => n + s.total, 0),
+      profit: list.reduce((n, s) => n + s.profit, 0),
+    }
+  })
+  const max = Math.max(1, ...groups.map((g) => g.total))
+  const tick = (v) => `${Math.round(v / 1000)}k`
 
-function Products({ products, setModal }) { return <section className="card table-card"><div className="toolbar"><div className="search">⌕<input placeholder="ابحث باسم القطعة أو المقاس..." /></div><button className="outline">تصفية المسحوب ⇅</button><button className="primary" onClick={()=>setModal('product')}>＋ إضافة قطعة</button></div><div className="product-grid">{products.map(p=> <article className="product-card" key={p.id}><div className="product-image"><img src={p.image}/><span className={p.stock<=4?'warn':''}>{p.stock<=4?'مخزون محدود':`${p.stock} قطعة`}</span></div><div className="product-info"><h3>{p.name}</h3><p>{p.size} · {p.color}</p><div className="price"><span>سعر البيع</span><strong>{format(p.sell)} ج.م</strong></div><div className="product-foot"><span>الشراء {format(p.buy)} ج.م</span><b>عمولة {p.commission} ج.م</b></div></div></article>)}</div></section> }
+  return (
+    <div className="chart-wrap">
+      <div className="chart">
+        <div className="chart-y">
+          <span>{tick(max)}</span>
+          <span>{tick(max / 2)}</span>
+          <span>0</span>
+        </div>
+        <div className="chart-plot">
+          {groups.map((g) => (
+            <div className="bar-group" key={g.label}>
+              <div className="bar alt" style={{ height: `${(g.profit / max) * 100}%` }} title={`ربح: ${money(g.profit)}`} />
+              <div className="bar" style={{ height: `${(g.total / max) * 100}%` }} title={`مبيعات: ${money(g.total)}`} />
+              <span className="bar-label">{g.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="legend">
+        <span><i className="swatch dark" />المبيعات</span>
+        <span><i className="swatch gold" />الأرباح</span>
+      </div>
+    </div>
+  )
+}
 
-function Sales({setModal}) { return <section className="card table-card"><div className="toolbar"><div className="search">⌕<input placeholder="ابحث برقم الفاتورة أو اسم العميلة..." /></div><button className="outline">تصفية</button><button className="outline">طباعة PDF</button></div><Table headers={['رقم الفاتورة','العميلة','المسوقة','الإجمالي','الحالة','التاريخ']} rows={[['INV-1048','ليلى محمد','نور سالم','1,370 ج.م','مدفوعة','اليوم'],['INV-1047','داليا حسن','سارة عادل','790 ج.م','دين','اليوم'],['INV-1046','ريم خالد','نور سالم','1,040 ج.م','مدفوعة','أمس']]}/></section> }
+/* ------------------------------------------------------------------ */
+/*  Home                                                               */
+/* ------------------------------------------------------------------ */
 
-function Table({headers,rows}) { return <div className="table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{r.map((c,j)=><td key={j}>{j===4?<span className={`status ${c==='دين'?'debt-status':''}`}>{c}</span>:c}</td>)}</tr>)}</tbody></table></div> }
+function Home({ db, go }) {
+  const tk = todayKey()
+  const mk = monthKey(tk)
+  const prev = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` })()
 
-function SimplePage({title,subtitle,action,setModal}) { return <section className="card"><div className="simple-head"><div><span className="kicker">السجل المالي</span><h3>{title}</h3><p>{subtitle}</p></div><button className="primary" onClick={()=>setModal('sale')}>＋ {action}</button></div><div className="empty-state"><div>▦</div><h3>لا توجد عمليات حتى الآن</h3><p>يمكنك البدء بتسجيل أول عملية من الزر أعلاه</p></div></section> }
+  const sum = (list, key) => list.reduce((n, s) => n + s[key], 0)
+  const todaySales = sum(db.sales.filter((s) => s.date === tk), 'total')
+  const monthSales = sum(db.sales.filter((s) => monthKey(s.date) === mk), 'total')
+  const prevSales = sum(db.sales.filter((s) => monthKey(s.date) === prev), 'total')
+  const delta = prevSales ? Math.round(((monthSales - prevSales) / prevSales) * 100) : null
+  const profit = sum(db.sales, 'profit')
+  const commissions = db.agents.reduce((n, a) => n + a.commissionDue, 0)
+  const receivable = db.customers.reduce((n, c) => n + c.balance, 0)
+  const low = db.products.filter((p) => p.stock <= 4)
 
-function Customers(){return <section className="card table-card"><div className="toolbar"><div className="search">⌕<input placeholder="ابحث بالاسم أو رقم الهاتف..." /></div><button className="primary">＋ إضافة عميلة</button></div><Table headers={['العميلة','رقم الهاتف','إجمالي المشتريات','الرصيد المتبقي','آخر عملية']} rows={[['ليلى محمد','010 2458 6391','12,480 ج.م','0 ج.م','اليوم'],['داليا حسن','011 7720 1944','5,320 ج.م','790 ج.م','أمس'],['ريم خالد','010 3912 5508','8,760 ج.م','0 ج.م','قبل يومين']]}/></section>}
-function Debt(){return <section className="card table-card"><div className="toolbar"><h3>قائمة المدينين</h3><button className="primary">＋ تسجيل سداد</button></div><Table headers={['العميلة','رقم الهاتف','إجمالي الدين','آخر سداد','الإجراء']} rows={[['داليا حسن','011 7720 1944','790 ج.م','—','سداد'],['مريم علي','012 5001 8812','1,460 ج.م','15 نوفمبر','سداد']]}/></section>}
-function Agents(){return <section className="agent-grid">{[['نور سالم','ذهبي','18,400','750'],['سارة عادل','فضي','11,200','520'],['هاجر محمد','برونزي','5,850','230']].map(a=> <article className="card agent-card" key={a[0]}><div className="agent-avatar">{a[0][0]}</div><h3>{a[0]}</h3><span className={`level ${a[1]}`}>{a[1]}</span><div className="agent-metrics"><div><span>المبيعات</span><strong>{a[2]} ج.م</strong></div><div><span>عمولة مستحقة</span><strong>{a[3]} ج.م</strong></div></div><button className="outline">عرض الحساب</button></article>)}</section>}
-function Users(){return <section className="card table-card"><div className="toolbar"><h3>أعضاء الفريق</h3><button className="primary">＋ دعوة مستخدم</button></div><Table headers={['المستخدم','الدور','الحالة','آخر دخول','الإجراء']} rows={[['منى أحمد','مديرة / تاجر','نشط','الآن','تعديل'],['نور سالم','مسوقة','نشط','اليوم','تعديل'],['عمر محمود','مندوب','نشط','أمس','تعديل']]}/></section>}
-function Reports(){return <><section className="metrics"><Metric label="إجمالي المبيعات" value="46,280" unit="ج.م"/><Metric label="إجمالي المشتريات" value="28,540" unit="ج.م"/><Metric label="المرتجعات" value="1,260" unit="ج.م"/><Metric label="صافي الأرباح" value="12,640" unit="ج.م" tone="gold"/></section><section className="card chart-card"><div className="card-head"><h3>تحليل شامل للأداء</h3><button className="outline">تنزيل PDF</button></div><Chart/></section></>}
+  return (
+    <>
+      <section className="metrics">
+        <Metric label="مبيعات اليوم" value={money(todaySales)} />
+        <Metric label="مبيعات الشهر" value={money(monthSales)} delta={delta} />
+        <Metric label="صافي الربح" value={money(profit)} />
+        <Metric label="عمولات مستحقة" value={money(commissions)} tone="gold" />
+      </section>
 
-function SaleForm({products,close,notify}) { return <form className="form-grid" onSubmit={(e)=>{e.preventDefault(); close(); notify('تم تسجيل البيع وتنزيل المخزون وحساب العمولة')}}><label>العميلة<select><option>ليلى محمد</option><option>داليا حسن</option><option>ريم خالد</option></select></label><label>المسوقة / المندوبة<select><option>نور سالم</option><option>سارة عادل</option><option>بدون</option></select></label><label className="full">القطعة<select>{products.map(p=><option key={p.id}>{p.name} — {p.sell} ج.م</option>)}</select></label><label>طريقة الدفع<select><option>نقداً</option><option>آجل / دين</option></select></label><label>المبلغ المدفوع<input type="number" defaultValue="0" min="0" /></label><button type="submit" className="primary full">حفظ البيع وإرسال الفاتورة واتساب</button></form> }
+      <section className="grid-main">
+        <div className="card">
+          <div className="card-head">
+            <div><div className="kicker">الأداء</div><h3 className="card-title">المبيعات والأرباح</h3></div>
+            <span className="chip">آخر 6 أشهر</span>
+          </div>
+          <Chart sales={db.sales} />
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <div><div className="kicker">نظرة مالية</div><h3 className="card-title">الديون المستحقة</h3></div>
+            <button type="button" className="link" onClick={() => go('debt')}>عرض الكل</button>
+          </div>
+          <div className="debt-list">
+            <div className="debt-row">
+              <span className="debt-icon pay"><Icon name="purchases" size={16} /></span>
+              <div><strong>ديون عليك للموردين</strong><small>مستحقة الدفع</small></div>
+              <b>{money(db.supplierDebt)}</b>
+            </div>
+            <div className="debt-row">
+              <span className="debt-icon receive"><Icon name="debt" size={16} /></span>
+              <div><strong>ديون العملاء لك</strong><small>مستحقة التحصيل</small></div>
+              <b>{money(receivable)}</b>
+            </div>
+          </div>
+          <div className="debt-net">
+            <span>صافي الموقف</span>
+            <strong>{db.supplierDebt > receivable ? `${money(db.supplierDebt - receivable)} عليك` : `${money(receivable - db.supplierDebt)} لك`}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section className="grid-2">
+        <div className="card">
+          <div className="card-head">
+            <div><div className="kicker">المخزون</div><h3 className="card-title">قطع قاربت النفاد</h3></div>
+            <button type="button" className="link" onClick={() => go('products')}>جميع القطع</button>
+          </div>
+          <div className="list">
+            {low.length === 0 && <p className="muted pad">كل القطع بمخزون جيد.</p>}
+            {low.slice(0, 4).map((p) => (
+              <div className="list-row" key={p.id}>
+                <ProductMedia product={p} small />
+                <div className="list-main"><strong>{p.name}</strong><small>{p.size} · {p.color}</small></div>
+                <span className={`chip ${p.stock <= 2 ? 'chip-red' : 'chip-gold'}`}>{p.stock} قطع</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-head">
+            <div><div className="kicker">الفريق</div><h3 className="card-title">أفضل المسوقات</h3></div>
+            <button type="button" className="link" onClick={() => go('agents')}>الجميع</button>
+          </div>
+          <div className="list">
+            {[...db.agents].sort((a, b) => b.salesTotal - a.salesTotal).slice(0, 3).map((a) => {
+              const level = levelOf(a)
+              return (
+                <div className="list-row" key={a.id}>
+                  <div className="agent-avatar sm">{a.name[0]}</div>
+                  <div className="list-main"><strong>{a.name}</strong><small>مبيعات {money(a.salesTotal)}</small></div>
+                  <div className="list-side">
+                    <span className={`chip ${level.name === 'ذهبي' ? 'chip-gold' : ''}`}>{level.name}</span>
+                    <small>{money(a.commissionDue)}</small>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Products                                                           */
+/* ------------------------------------------------------------------ */
+
+function ProductMedia({ product, small }) {
+  return (
+    <div className={`product-media${small ? ' small' : ''}`}>
+      {product.image
+        ? <img src={product.image} alt={product.name} loading="lazy" />
+        : <span className="monogram">{product.name.trim()[0]}</span>}
+    </div>
+  )
+}
+
+function Products({ db, onAdd }) {
+  const [query, setQuery] = useState('')
+  const list = db.products.filter((p) => `${p.name} ${p.size} ${p.color}`.includes(query.trim()))
+
+  return (
+    <section className="card table-card">
+      <div className="toolbar">
+        <div className="search">
+          <Icon name="search" size={16} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث بالاسم أو المقاس أو اللون..." aria-label="بحث المنتجات" />
+        </div>
+        <span className="chip">{db.products.length} قطعة</span>
+        <button type="button" className="btn btn-outline" onClick={onAdd}><Icon name="plus" size={16} />إضافة قطعة</button>
+      </div>
+
+      {list.length === 0 ? (
+        <EmptyState title="لا توجد نتائج" text="جرّب كلمة بحث أخرى أو أضف قطعة جديدة" onAdd={onAdd} addLabel="إضافة قطعة" />
+      ) : (
+        <div className="product-grid">
+          {list.map((p) => (
+            <article className="product" key={p.id}>
+              <div className="product-media-wrap">
+                <ProductMedia product={p} />
+                <span className={`chip floating ${p.stock <= 4 ? 'chip-red' : 'chip-green'}`}>
+                  {p.stock <= 4 ? `مخزون محدود · ${p.stock}` : `${p.stock} قطعة`}
+                </span>
+              </div>
+              <div className="product-body">
+                <h3 className="product-name">{p.name}</h3>
+                <div className="product-meta">{p.size} · {p.color}</div>
+                <div className="product-row">
+                  <span>سعر البيع</span>
+                  <strong>{money(p.sell)}</strong>
+                </div>
+                <div className="product-foot">
+                  <span>الشراء {money(p.buy)}</span>
+                  <span className="gold-text">عمولة {money(p.commission)}</span>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Sales                                                              */
+/* ------------------------------------------------------------------ */
+
+function Sales({ db, onNew }) {
+  const [query, setQuery] = useState('')
+  const list = db.sales.filter((s) => `${s.invoice} ${s.customerName}`.includes(query.trim()))
+
+  const exportCSV = () => downloadCSV('sales.csv', [
+    ['رقم الفاتورة', 'التاريخ', 'العميلة', 'المسوقة', 'القطعة', 'الكمية', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة'],
+    ...db.sales.map((s) => [s.invoice, s.date, s.customerName, s.agentName, s.productName, s.qty, s.total, s.paid, s.total - s.paid, s.status]),
+  ])
+
+  return (
+    <section className="card table-card">
+      <div className="toolbar">
+        <div className="search">
+          <Icon name="search" size={16} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث برقم الفاتورة أو العميلة..." aria-label="بحث المبيعات" />
+        </div>
+        <div className="toolbar-end">
+          <button type="button" className="btn btn-outline btn-sm" onClick={exportCSV}>تصدير CSV</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={14} />بيع جديد</button>
+        </div>
+      </div>
+
+      {list.length === 0 ? (
+        <EmptyState title="لا توجد مبيعات" text="سجّل أول عملية بيع لتبدأ" onAdd={onNew} addLabel="بيع جديد" />
+      ) : (
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>الفاتورة</th><th>العميلة</th><th>المسوقة</th><th className="hide-sm">القطعة</th>
+                <th>الإجمالي</th><th className="hide-sm">المتبقي</th><th>الحالة</th><th className="hide-sm">التاريخ</th><th>إجراءات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((s) => {
+                const customer = db.customers.find((c) => c.id === s.customerId)
+                return (
+                  <tr key={s.id}>
+                    <td className="mono">{s.invoice}</td>
+                    <td>{s.customerName}</td>
+                    <td>{s.agentName}</td>
+                    <td className="hide-sm">{s.productName}</td>
+                    <td className="strong">{money(s.total)}</td>
+                    <td className="hide-sm">{money(s.total - s.paid)}</td>
+                    <td><span className={`chip ${s.status === 'مدفوعة' ? 'chip-green' : 'chip-red'}`}>{s.status}</span></td>
+                    <td className="hide-sm muted">{s.date}</td>
+                    <td>
+                      <div className="row-actions">
+                        <button type="button" className="icon-action" title="إرسال واتساب" onClick={() => sendWhatsApp(s, customer)}><Icon name="whatsapp" size={16} /></button>
+                        <button type="button" className="icon-action" title="طباعة / PDF" onClick={() => printSale(s, db)}><Icon name="print" size={16} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Purchases / Returns                                                */
+/* ------------------------------------------------------------------ */
+
+function Purchases({ db, onNew }) {
+  return (
+    <section className="card table-card">
+      <div className="toolbar">
+        <span className="chip">ديون الموردين: {money(db.supplierDebt)}</span>
+        <div className="toolbar-end">
+          <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={14} />شراء جديد</button>
+        </div>
+      </div>
+      {db.purchases.length === 0 ? (
+        <EmptyState title="لا توجد مشتريات" text="سجّل فاتورة شراء من مورد لزيادة المخزون" onAdd={onNew} addLabel="شراء جديد" />
+      ) : (
+        <div className="table-scroll">
+          <table className="table">
+            <thead><tr><th>المورد</th><th>القطعة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>التاريخ</th></tr></thead>
+            <tbody>
+              {db.purchases.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.supplier}</td><td>{p.productName}</td><td>{p.qty}</td>
+                  <td>{money(p.cost)}</td><td className="strong">{money(p.qty * p.cost)}</td><td className="muted">{p.date}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Returns({ db, onNew }) {
+  return (
+    <section className="card table-card">
+      <div className="toolbar">
+        <span className="chip">{db.returns.length} مرتجع</span>
+        <div className="toolbar-end">
+          <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={14} />مرتجع جديد</button>
+        </div>
+      </div>
+      {db.returns.length === 0 ? (
+        <EmptyState title="لا توجد مرتجعات" text="عند إرجاع قطعة تُضاف للمخزون ويُحدَّث حساب العميلة والعمولة" onAdd={onNew} addLabel="مرتجع جديد" />
+      ) : (
+        <div className="table-scroll">
+          <table className="table">
+            <thead><tr><th>الفاتورة</th><th>العميلة</th><th>القطعة</th><th>الكمية</th><th>المبلغ</th><th>السبب</th><th>التاريخ</th></tr></thead>
+            <tbody>
+              {db.returns.map((r) => (
+                <tr key={r.id}>
+                  <td className="mono">{r.invoice}</td><td>{r.customerName}</td><td>{r.productName}</td>
+                  <td>{r.qty}</td><td className="strong">{money(r.amount)}</td><td className="muted">{r.reason}</td><td className="muted">{r.date}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Customers / Debt / Agents / Users / Reports                        */
+/* ------------------------------------------------------------------ */
+
+function Customers({ db, onAdd }) {
+  const lastSale = (id) => db.sales.find((s) => s.customerId === id)?.date || '—'
+  return (
+    <section className="card table-card">
+      <div className="toolbar">
+        <span className="chip">{db.customers.length} عميلة</span>
+        <div className="toolbar-end">
+          <button type="button" className="btn btn-primary btn-sm" onClick={onAdd}><Icon name="plus" size={14} />إضافة عميلة</button>
+        </div>
+      </div>
+      <div className="table-scroll">
+        <table className="table">
+          <thead><tr><th>العميلة</th><th>الهاتف</th><th>إجمالي المشتريات</th><th>الرصيد المتبقي</th><th>آخر عملية</th></tr></thead>
+          <tbody>
+            {db.customers.map((c) => (
+              <tr key={c.id}>
+                <td><div className="cell-user"><span className="agent-avatar xs">{c.name[0]}</span>{c.name}</div></td>
+                <td className="mono" dir="ltr">{c.phone}</td>
+                <td>{money(c.purchases)}</td>
+                <td>{c.balance > 0 ? <span className="chip chip-red">{money(c.balance)}</span> : <span className="chip chip-green">مسدد</span>}</td>
+                <td className="muted">{lastSale(c.id)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+function Debt({ db, onPay }) {
+  const debtors = db.customers.filter((c) => c.balance > 0)
+  return (
+    <section className="grid-2">
+      <div className="card">
+        <div className="card-head"><div><div className="kicker">مستحقات لك</div><h3 className="card-title">ديون العملاء</h3></div><span className="chip chip-gold">{money(db.customers.reduce((n, c) => n + c.balance, 0))}</span></div>
+        <div className="list">
+          {debtors.length === 0 && <p className="muted pad">لا توجد ديون على العملاء.</p>}
+          {debtors.map((c) => (
+            <div className="list-row" key={c.id}>
+              <div className="agent-avatar sm">{c.name[0]}</div>
+              <div className="list-main"><strong>{c.name}</strong><small dir="ltr">{c.phone}</small></div>
+              <b>{money(c.balance)}</b>
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => onPay({ kind: 'customer', targetId: c.id })}>سداد</button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head"><div><div className="kicker">مستحق عليك</div><h3 className="card-title">ديون الموردين</h3></div><span className="chip chip-red">{money(db.supplierDebt)}</span></div>
+        <div className="list">
+          <div className="list-row">
+            <span className="debt-icon pay"><Icon name="purchases" size={16} /></span>
+            <div className="list-main"><strong>الموردون</strong><small>رصيد إجمالي</small></div>
+            <b>{money(db.supplierDebt)}</b>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => onPay({ kind: 'supplier' })} disabled={db.supplierDebt <= 0}>سداد</button>
+          </div>
+        </div>
+        <div className="card-sub">
+          <div className="kicker">آخر السدادات</div>
+          {db.payments.length === 0 && <p className="muted">لم تُسجَّل دفعات بعد.</p>}
+          {db.payments.slice(0, 4).map((p) => (
+            <div className="mini-row" key={p.id}><span>{p.name}</span><span className="muted">{p.date}</span><b>{money(p.amount)}</b></div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Agents({ db, onPayout }) {
+  return (
+    <section className="agent-grid">
+      {db.agents.map((a) => {
+        const level = levelOf(a)
+        return (
+          <article className="card agent-card" key={a.id}>
+            <div className="agent-avatar">{a.name[0]}</div>
+            <h3>{a.name}</h3>
+            <span className={`chip ${level.name === 'ذهبي' ? 'chip-gold' : level.name === 'فضي' ? 'chip-silver' : 'chip-bronze'}`}>{level.name}{level.bonus ? ` · +${level.bonus}%` : ''}</span>
+            <div className="agent-stats">
+              <div><span>المبيعات</span><strong>{money(a.salesTotal)}</strong></div>
+              <div><span>عمولة مستحقة</span><strong>{money(a.commissionDue)}</strong></div>
+              <div><span>المدفوع</span><strong>{money(a.paid)}</strong></div>
+            </div>
+            <div className="progress" aria-hidden="true"><span style={{ width: `${Math.min(100, (a.salesTotal / 30000) * 100)}%` }} /></div>
+            <small className="muted">المستوى التالي عند 30,000 ج.م من المبيعات</small>
+            <button type="button" className="btn btn-outline" onClick={() => onPayout({ agentId: a.id })} disabled={a.commissionDue <= 0}>صرف العمولة</button>
+          </article>
+        )
+      })}
+    </section>
+  )
+}
+
+const ROLE_MATRIX = [
+  ['المخزون والمنتجات', true, false, false],
+  ['تسجيل المبيعات', true, true, true],
+  ['المشتريات', true, false, true],
+  ['المرتجعات', true, false, true],
+  ['صرف العمولات', true, false, false],
+  ['الديون والسداد', true, false, true],
+  ['التقارير المالية', true, false, false],
+  ['إدارة الحسابات', true, false, false],
+]
+
+function Users({ onReset }) {
+  return (
+    <section className="grid-2">
+      <div className="card">
+        <div className="card-head"><div><div className="kicker">الفريق</div><h3 className="card-title">أعضاء المتجر</h3></div><span className="chip">3 مستخدمين</span></div>
+        <div className="table-scroll">
+          <table className="table">
+            <thead><tr><th>المستخدم</th><th>الدور</th><th>الحالة</th></tr></thead>
+            <tbody>
+              {[['منى أحمد', 'التاجر · مديرة', 'نشطة'], ['نور سالم', 'مسوقة', 'نشطة'], ['عمر محمود', 'مندوب', 'نشط']].map(([name, role, status]) => (
+                <tr key={name}>
+                  <td><div className="cell-user"><span className="agent-avatar xs">{name[0]}</span>{name}</div></td>
+                  <td>{role}</td>
+                  <td><span className="chip chip-green">{status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="card-sub">
+          <p className="muted">تسجيل الدخول والدعوات الفعلية للأعضاء تتطلب ربط الخادم والخدمة السحابية.</p>
+          <button type="button" className="link danger" onClick={onReset}>إعادة تعيين البيانات التجريبية</button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head"><div><div className="kicker">الصلاحيات</div><h3 className="card-title">مصفوفة الأدوار</h3></div></div>
+        <div className="table-scroll">
+          <table className="table">
+            <thead><tr><th>القسم</th><th>تاجر</th><th>مسوقة</th><th>مندوب</th></tr></thead>
+            <tbody>
+              {ROLE_MATRIX.map(([area, owner, agent, rep]) => (
+                <tr key={area}>
+                  <td>{area}</td>
+                  {[owner, agent, rep].map((ok, i) => (
+                    <td key={i}><span className={`perm ${ok ? 'yes' : 'no'}`}>{ok ? '✓' : '✕'}</span></td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Reports({ db }) {
+  const totalSales = db.sales.reduce((n, s) => n + s.total, 0)
+  const totalPurchases = db.purchases.reduce((n, p) => n + p.qty * p.cost, 0)
+  const totalReturns = db.returns.reduce((n, r) => n + r.amount, 0)
+  const profit = db.sales.reduce((n, s) => n + s.profit, 0)
+
+  const now = new Date()
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const list = db.sales.filter((s) => monthKey(s.date) === key)
+    return { label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, total: list.reduce((n, s) => n + s.total, 0), profit: list.reduce((n, s) => n + s.profit, 0), count: list.length }
+  })
+
+  const printReport = () => {
+    printDocument('تقرير نور فاشن', `
+      <h1>نور فاشن <span class="gold">· تقرير شامل</span></h1>
+      <p style="font-size:11px;color:#8B887B">${todayKey()}</p>
+      <table>
+        <tr><th>إجمالي المبيعات</th><td>${money(totalSales)}</td></tr>
+        <tr><th>إجمالي المشتريات</th><td>${money(totalPurchases)}</td></tr>
+        <tr><th>المرتجعات</th><td>${money(totalReturns)}</td></tr>
+        <tr><th>صافي الأرباح</th><td>${money(profit)}</td></tr>
+        <tr><th>ديون العملاء</th><td>${money(db.customers.reduce((n, c) => n + c.balance, 0))}</td></tr>
+        <tr><th>ديون الموردين</th><td>${money(db.supplierDebt)}</td></tr>
+      </table>
+      <table>
+        <tr><th>الشهر</th><th>المبيعات</th><th>الأرباح</th><th>عدد العمليات</th></tr>
+        ${months.map((m) => `<tr><td>${m.label}</td><td>${money(m.total)}</td><td>${money(m.profit)}</td><td>${m.count}</td></tr>`).join('')}
+      </table>
+      <footer>تم إنشاء التقرير من نظام نور فاشن</footer>`)
+  }
+
+  return (
+    <>
+      <section className="metrics">
+        <Metric label="إجمالي المبيعات" value={money(totalSales)} />
+        <Metric label="إجمالي المشتريات" value={money(totalPurchases)} />
+        <Metric label="المرتجعات" value={money(totalReturns)} />
+        <Metric label="صافي الأرباح" value={money(profit)} tone="gold" />
+      </section>
+
+      <section className="card table-card">
+        <div className="card-head">
+          <div><div className="kicker">التحليل</div><h3 className="card-title">ملخص آخر 6 أشهر</h3></div>
+          <div className="toolbar-end">
+            <button type="button" className="btn btn-outline btn-sm" onClick={printReport}><Icon name="print" size={14} />طباعة / PDF</button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => downloadCSV('report.csv', [['الشهر', 'المبيعات', 'الأرباح', 'عدد العمليات'], ...months.map((m) => [m.label, m.total, m.profit, m.count])])}>تصدير CSV</button>
+          </div>
+        </div>
+        <div className="table-scroll">
+          <table className="table">
+            <thead><tr><th>الشهر</th><th>المبيعات</th><th>الأرباح</th><th>عدد العمليات</th></tr></thead>
+            <tbody>
+              {months.map((m) => (
+                <tr key={m.label}><td>{m.label}</td><td>{money(m.total)}</td><td>{money(m.profit)}</td><td>{m.count}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Forms                                                              */
+/* ------------------------------------------------------------------ */
+
+function Field({ label, children, full }) {
+  return <label className={`field${full ? ' full' : ''}`}><span>{label}</span>{children}</label>
+}
+
+function ProductForm({ onSave, onClose }) {
+  const submit = (e) => {
+    e.preventDefault()
+    const d = new FormData(e.currentTarget)
+    onSave({
+      name: d.get('name').trim(), size: d.get('size').trim(), color: d.get('color').trim(),
+      stock: Number(d.get('stock')), buy: Number(d.get('buy')), sell: Number(d.get('sell')),
+      commission: Number(d.get('commission')), image: d.get('image').trim(),
+    })
+    onClose()
+  }
+  return (
+    <form className="form" onSubmit={submit}>
+      <Field label="اسم القطعة" full><input name="name" required placeholder="مثال: فستان سهرة" /></Field>
+      <Field label="المقاس"><input name="size" required defaultValue="فري سايز" /></Field>
+      <Field label="اللون"><input name="color" required defaultValue="أسود" /></Field>
+      <Field label="الكمية في المخزون"><input name="stock" type="number" min="0" required defaultValue="1" /></Field>
+      <Field label="سعر الشراء"><input name="buy" type="number" min="0" step="any" required /></Field>
+      <Field label="سعر البيع"><input name="sell" type="number" min="0" step="any" required /></Field>
+      <Field label="عمولة المسوقة / المندوب"><input name="commission" type="number" min="0" step="any" required /></Field>
+      <Field label="رابط الصورة (اختياري)" full><input name="image" type="url" placeholder="https://..." /></Field>
+      <div className="form-actions"><button type="submit" className="btn btn-primary">حفظ القطعة</button></div>
+    </form>
+  )
+}
+
+function SaleForm({ db, onSave, onClose }) {
+  const [productId, setProductId] = useState(db.products[0]?.id || '')
+  const [agentId, setAgentId] = useState(db.agents[0]?.id || '')
+  const [customerId, setCustomerId] = useState(db.customers[0]?.id || '')
+  const [qty, setQty] = useState(1)
+  const [payment, setPayment] = useState('نقداً')
+  const [paid, setPaid] = useState('')
+
+  const product = db.products.find((p) => p.id === productId)
+  const agent = db.agents.find((a) => a.id === agentId)
+  const total = product ? product.sell * qty : 0
+  const bonus = agent ? levelOf(agent).bonus : 0
+  const commission = product ? Math.round(product.commission * qty * (1 + bonus / 100)) : 0
+  const profit = product ? (product.sell - product.buy) * qty : 0
+  const paidValue = payment === 'نقداً' ? total : Math.min(Number(paid || 0), total)
+  const remaining = total - paidValue
+  const overStock = product ? qty > product.stock : true
+
+  const submit = (e) => {
+    e.preventDefault()
+    if (!product || overStock || qty < 1) return
+    onSave({
+      productId, productName: product.name, customerId, agentId, qty, total, commission, profit,
+      paid: paidValue, remaining, status: remaining > 0 ? 'آجل' : 'مدفوعة',
+    })
+    onClose()
+  }
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <Field label="العميلة">
+        <select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+          <option value="">عميلة نقدية</option>
+          {db.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </Field>
+      <Field label="المسوقة / المندوب">
+        <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+          <option value="">بدون مسوقة</option>
+          {db.agents.map((a) => <option key={a.id} value={a.id}>{a.name} · {levelOf(a).name}</option>)}
+        </select>
+      </Field>
+      <Field label="القطعة" full>
+        <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+          {db.products.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sell)} (متاح {p.stock})</option>)}
+        </select>
+      </Field>
+      <Field label="الكمية"><input type="number" min="1" value={qty} onChange={(e) => setQty(Number(e.target.value) || 1)} /></Field>
+      <Field label="طريقة الدفع">
+        <select value={payment} onChange={(e) => setPayment(e.target.value)}>
+          <option>نقداً</option>
+          <option>آجل / دين</option>
+        </select>
+      </Field>
+      {payment !== 'نقداً' && (
+        <Field label="المبلغ المدفوع مقدمًا" full>
+          <input type="number" min="0" max={total} value={paid} onChange={(e) => setPaid(e.target.value)} placeholder="0" />
+        </Field>
+      )}
+
+      <div className="summary full">
+        <div><span>الإجمالي</span><strong>{money(total)}</strong></div>
+        <div><span>العمولة{bonus ? ` (+${bonus}%)` : ''}</span><strong className="gold-text">{money(commission)}</strong></div>
+        <div><span>المتبقي</span><strong className={remaining > 0 ? 'danger-text' : ''}>{money(remaining)}</strong></div>
+      </div>
+
+      {overStock && <p className="error full">الكمية المطلوبة أكبر من المخزون المتاح ({product?.stock ?? 0}).</p>}
+
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary" disabled={overStock}>حفظ البيع</button>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button>
+      </div>
+    </form>
+  )
+}
+
+function PurchaseForm({ db, onSave, onClose }) {
+  const [productId, setProductId] = useState(db.products[0]?.id || '')
+  const product = db.products.find((p) => p.id === productId)
+  const [qty, setQty] = useState(5)
+  const [cost, setCost] = useState(product?.buy || 0)
+
+  const submit = (e) => {
+    e.preventDefault()
+    const d = new FormData(e.currentTarget)
+    onSave({ supplier: d.get('supplier').trim(), productId, qty, cost })
+    onClose()
+  }
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <Field label="المورد" full><input name="supplier" required defaultValue="مورد الأناقة" /></Field>
+      <Field label="القطعة" full>
+        <select value={productId} onChange={(e) => { setProductId(e.target.value); const p = db.products.find((x) => x.id === e.target.value); setCost(p?.buy || 0) }}>
+          {db.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </Field>
+      <Field label="الكمية"><input type="number" min="1" value={qty} onChange={(e) => setQty(Number(e.target.value) || 1)} /></Field>
+      <Field label="سعر الوحدة"><input type="number" min="0" step="any" value={cost} onChange={(e) => setCost(Number(e.target.value) || 0)} /></Field>
+      <div className="summary full">
+        <div><span>إجمالي الفاتورة</span><strong>{money(qty * cost)}</strong></div>
+        <div><span>المخزون بعد الإضافة</span><strong>{(product?.stock || 0) + qty} قطعة</strong></div>
+      </div>
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary">حفظ المشتريات</button>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button>
+      </div>
+    </form>
+  )
+}
+
+function ReturnForm({ db, onSave, onClose }) {
+  const eligible = db.sales.filter((s) => s.qty - (s.returnedQty || 0) > 0)
+  const [saleId, setSaleId] = useState(eligible[0]?.id || '')
+  const [qty, setQty] = useState(1)
+  const sale = eligible.find((s) => s.id === saleId)
+  const maxQty = sale ? sale.qty - (sale.returnedQty || 0) : 0
+  const amount = sale ? Math.round((sale.total / sale.qty) * qty) : 0
+
+  const submit = (e) => {
+    e.preventDefault()
+    const reason = new FormData(e.currentTarget).get('reason')
+    if (!sale || qty < 1 || qty > maxQty) return
+    onSave({ saleId, qty, reason })
+    onClose()
+  }
+
+  if (eligible.length === 0) return <div className="pad"><EmptyState title="لا توجد مبيعات قابلة للإرجاع" text="سجّل عملية بيع أولاً." /></div>
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <Field label="فاتورة البيع" full>
+        <select value={saleId} onChange={(e) => { setSaleId(e.target.value); setQty(1) }}>
+          {eligible.map((s) => <option key={s.id} value={s.id}>{s.invoice} · {s.customerName} · {s.productName} (المتاح {s.qty - (s.returnedQty || 0)})</option>)}
+        </select>
+      </Field>
+      <Field label="الكمية المرتجعة"><input type="number" min="1" max={maxQty} value={qty} onChange={(e) => setQty(Number(e.target.value) || 1)} /></Field>
+      <Field label="سبب الإرجاع"><input name="reason" required defaultValue="مقاس غير مناسب" /></Field>
+      <div className="summary full">
+        <div><span>قيمة المرتجع</span><strong>{money(amount)}</strong></div>
+        <div><span>تُعاد للعميلة</span><strong>{money(amount)}</strong></div>
+      </div>
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary" disabled={qty > maxQty}>تسجيل المرتجع</button>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button>
+      </div>
+    </form>
+  )
+}
+
+function CustomerForm({ onSave, onClose }) {
+  const submit = (e) => {
+    e.preventDefault()
+    const d = new FormData(e.currentTarget)
+    onSave({ name: d.get('name').trim(), phone: d.get('phone').trim(), balance: 0 })
+    onClose()
+  }
+  return (
+    <form className="form" onSubmit={submit}>
+      <Field label="اسم العميلة" full><input name="name" required /></Field>
+      <Field label="رقم الهاتف" full><input name="phone" required inputMode="tel" placeholder="010 0000 0000" /></Field>
+      <div className="form-actions"><button type="submit" className="btn btn-primary">حفظ</button></div>
+    </form>
+  )
+}
+
+function PaymentForm({ db, initial, onSave, onClose }) {
+  const [kind, setKind] = useState(initial?.kind || 'customer')
+  const [targetId, setTargetId] = useState(initial?.targetId || db.customers.find((c) => c.balance > 0)?.id || '')
+  const max = kind === 'customer' ? (db.customers.find((c) => c.id === targetId)?.balance || 0) : db.supplierDebt
+  const [amount, setAmount] = useState(max)
+
+  const submit = (e) => {
+    e.preventDefault()
+    const value = Math.min(Number(amount), max)
+    if (value <= 0) return
+    onSave({ kind, targetId, amount: value })
+    onClose()
+  }
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <Field label="نوع السداد">
+        <select value={kind} onChange={(e) => { setKind(e.target.value); setAmount(e.target.value === 'customer' ? (db.customers.find((c) => c.id === targetId)?.balance || 0) : db.supplierDebt) }}>
+          <option value="customer">تحصيل من عميلة</option>
+          <option value="supplier">سداد لمورد</option>
+        </select>
+      </Field>
+      {kind === 'customer' ? (
+        <Field label="العميلة">
+          <select value={targetId} onChange={(e) => { setTargetId(e.target.value); setAmount(db.customers.find((c) => c.id === e.target.value)?.balance || 0) }}>
+            {db.customers.filter((c) => c.balance > 0).map((c) => <option key={c.id} value={c.id}>{c.name} · {money(c.balance)}</option>)}
+          </select>
+        </Field>
+      ) : <div className="field"><span>إجمالي ديون الموردين</span><strong className="field-static">{money(db.supplierDebt)}</strong></div>}
+      <Field label="المبلغ" full><input type="number" min="0" max={max} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+      <div className="form-actions"><button type="submit" className="btn btn-primary" disabled={max <= 0}>حفظ السداد</button></div>
+    </form>
+  )
+}
+
+function PayoutForm({ db, initial, onSave, onClose }) {
+  const agent = db.agents.find((a) => a.id === (initial?.agentId || db.agents[0]?.id))
+  const [agentId, setAgentId] = useState(agent?.id || '')
+  const current = db.agents.find((a) => a.id === agentId)
+  const [amount, setAmount] = useState(current?.commissionDue || 0)
+
+  const submit = (e) => {
+    e.preventDefault()
+    const value = Math.min(Number(amount), current?.commissionDue || 0)
+    if (value <= 0) return
+    onSave({ agentId, amount: value })
+    onClose()
+  }
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <Field label="المسوقة" full>
+        <select value={agentId} onChange={(e) => { setAgentId(e.target.value); setAmount(db.agents.find((a) => a.id === e.target.value)?.commissionDue || 0) }}>
+          {db.agents.map((a) => <option key={a.id} value={a.id}>{a.name} · مستحق {money(a.commissionDue)}</option>)}
+        </select>
+      </Field>
+      <Field label="المبلغ المصروف" full><input type="number" min="0" max={current?.commissionDue || 0} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+      <div className="form-actions"><button type="submit" className="btn btn-primary" disabled={(current?.commissionDue || 0) <= 0}>صرف</button></div>
+    </form>
+  )
+}
