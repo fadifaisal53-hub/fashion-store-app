@@ -1,16 +1,36 @@
-# React + Vite
+# طِراز · نظام إدارة متجر الأزياء
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+واجهة عربية (RTL) لإدارة متجر أزياء: مخزون، مبيعات، مشتريات، مرتجعات، عمولات، ديون وتقارير.
 
-Currently, two official plugins are available:
+## المزايا
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **المنتجات والمخزون**: قطع بالصورة والاسم والمقاس واللون وأسعار الشراء والبيع والكمية وعمولة كل قطعة.
+- **المبيعات**: اختيار العميلة والمسوقة والقطعة، خصم المخزون تلقائياً، حساب العمولة حسب المستوى، دفع نقدي أو آجل.
+- **إضافة صنف جديد من الفاتورة**: داخل فاتورتي البيع والشراء، دون مغادرة الشاشة؛ يُضاف للمخزون فوراً.
+- **المشتريات**: فاتورة المورد تزيد المخزون وتسجل المتبقي ديناً على المتجر.
+- **المرتجعات**: إعادة القطع للمخزون وتحديث حساب العميلة والعمولة.
+- **العميلات والديون**: رصيد كل عميلة وسداد وكشف حساب.
+- **المسوقات**: مبيعات وعمولات مستحقة ومدفوعة ومستويات (برونزي/فضي/ذهبي) مع نسبة عمولة إضافية.
+- **التقارير**: ملخص شهري، تصدير CSV وطباعة/PDF.
+- **واتساب وPDF**: إرسال الفاتورة وطباعتها لكل عملية بيع.
 
-## React Compiler
+## التشغيل
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+npm run dev
+```
 
-## Expanding the Oxlint configuration
+## البناء والنشر
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+npm run build
+```
+
+يُنشر تلقائياً إلى GitHub Pages عند الدفع إلى `main` عبر `.github/workflows/deploy.yml`:
+
+https://fadifaisal53-hub.github.io/fashion-store-app/
+
+## حالة البيانات
+
+تُحفظ البيانات محلياً في متصفح الجهاز حالياً. الربط السحابي (Supabase) وتسجيل الدخول والصلاحيات لكل مستخدم مرحلة لاحقة.

@@ -7,6 +7,13 @@ import { useRef, useState } from 'react'
 const STORAGE = 'fashion-store-v2'
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 
+const NOW = new Date()
+const TODAY_LABEL = NOW.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+const NOW_MONTH_INDEX = NOW.getFullYear() * 12 + NOW.getMonth()
+const monthIndexOf = (idx) => `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, '0')}`
+const monthLabelOf = (idx) => MONTHS[((idx % 12) + 12) % 12]
+const PREV_MONTH_KEY = monthIndexOf(NOW_MONTH_INDEX - 1)
+
 const money = (n) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} ج.م`
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const todayKey = () => iso(new Date())
@@ -130,9 +137,10 @@ function loadData() {
     const raw = localStorage.getItem(STORAGE)
     if (!raw) return seedData()
     const data = JSON.parse(raw)
-    if (!data.products || !data.sales) return seedData()
+    if (!data || !data.products || !data.sales) throw new Error('invalid data')
     return data
   } catch {
+    localStorage.removeItem(STORAGE)
     return seedData()
   }
 }
@@ -171,7 +179,7 @@ function downloadCSV(filename, rows) {
 
 function invoiceText(sale, customer) {
   return [
-    `فاتورة ${sale.invoice} — نور فاشن`,
+    `فاتورة ${sale.invoice} — طِراز`,
     `العميلة: ${customer?.name || sale.customerName || 'عميلة نقدية'}`,
     `القطعة: ${sale.productName} × ${sale.qty}`,
     `الإجمالي: ${money(sale.total)}`,
@@ -190,7 +198,7 @@ function printSale(sale, db) {
   const customer = db.customers.find((c) => c.id === sale.customerId)
   const html = `
     <header style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #B08D4F;padding-bottom:16px">
-      <div><h1>نور فاشن</h1><p class="gold" style="margin:4px 0 0;font-size:11px">إدارة متجر الأزياء</p></div>
+      <div><h1>طِراز <span class="gold">للأزياء</span></h1><p class="gold" style="margin:4px 0 0;font-size:11px">إدارة متجر الأزياء</p></div>
       <div style="text-align:left"><strong>${sale.invoice}</strong><p style="margin:4px 0 0;font-size:11px;color:#8B887B">${sale.date}</p></div>
     </header>
     <table>
@@ -225,7 +233,9 @@ export default function App() {
 
   const mutate = (fn) =>
     setDb((prev) => {
-      const next = fn(JSON.parse(JSON.stringify(prev)))
+      const draft = JSON.parse(JSON.stringify(prev))
+      const result = fn(draft)
+      const next = result === undefined ? draft : result
       localStorage.setItem(STORAGE, JSON.stringify(next))
       return next
     })
@@ -242,14 +252,23 @@ export default function App() {
 
   const addSale = (s) => {
     mutate((d) => {
-      const product = d.products.find((p) => p.id === s.productId)
+      let product
+      if (s.newProduct) {
+        product = { ...s.newProduct, id: uid() }
+        d.products.unshift(product)
+      } else {
+        product = d.products.find((p) => p.id === s.productId)
+      }
       const agent = d.agents.find((a) => a.id === s.agentId)
       const customer = d.customers.find((c) => c.id === s.customerId)
       if (product) product.stock = Math.max(0, product.stock - s.qty)
       if (agent) { agent.salesTotal += s.total; agent.commissionDue += s.commission }
       if (customer) { customer.purchases += s.total; customer.balance += s.remaining }
+      const record = { ...s }
+      delete record.newProduct
       d.sales.unshift({
-        ...s, id: uid(), invoice: `INV-${d.counter}`, date: todayKey(), returnedQty: 0,
+        ...record, id: uid(), invoice: `INV-${d.counter}`, date: todayKey(), returnedQty: 0,
+        productId: product?.id, productName: product?.name || record.productName,
         agentName: agent?.name || 'بدون', customerName: customer?.name || 'عميلة نقدية',
       })
       d.counter += 1
@@ -259,7 +278,13 @@ export default function App() {
 
   const addPurchase = (p) => {
     mutate((d) => {
-      const product = d.products.find((item) => item.id === p.productId)
+      let product
+      if (p.newProduct) {
+        product = { ...p.newProduct, id: uid(), stock: 0 }
+        d.products.unshift(product)
+      } else {
+        product = d.products.find((item) => item.id === p.productId)
+      }
       if (product) product.stock += p.qty
       d.supplierDebt += p.qty * p.cost
       d.purchases.unshift({ id: uid(), supplier: p.supplier, productName: product?.name, qty: p.qty, cost: p.cost, date: todayKey() })
@@ -349,10 +374,16 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">ن</div>
+          <div className="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <path d="M16 3 29 16 16 29 3 16Z" />
+              <path d="M16 9.5 22.5 16 16 22.5 9.5 16Z" />
+              <circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none" />
+            </svg>
+          </div>
           <div>
-            <div className="brand-name">نور فاشن</div>
-            <div className="brand-sub">إدارة المتجر</div>
+            <div className="brand-name">طِراز</div>
+            <div className="brand-sub">إدارة متجر الأزياء</div>
           </div>
         </div>
 
@@ -377,7 +408,7 @@ export default function App() {
       <main>
         <header className="topbar">
           <div>
-            <div className="date">{new Date().toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+            <div className="date">{TODAY_LABEL}</div>
             <h1 className="page-title">{PAGE_TITLES[page]}</h1>
           </div>
           <div className="top-actions">
@@ -454,13 +485,11 @@ function EmptyState({ title, text, onAdd, addLabel }) {
 }
 
 function Chart({ sales }) {
-  const now = new Date()
   const groups = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    const list = sales.filter((s) => monthKey(s.date) === key)
+    const idx = NOW_MONTH_INDEX - (5 - i)
+    const list = sales.filter((s) => monthKey(s.date) === monthIndexOf(idx))
     return {
-      label: MONTHS[d.getMonth()],
+      label: monthLabelOf(idx),
       total: list.reduce((n, s) => n + s.total, 0),
       profit: list.reduce((n, s) => n + s.profit, 0),
     }
@@ -501,7 +530,7 @@ function Chart({ sales }) {
 function Home({ db, go }) {
   const tk = todayKey()
   const mk = monthKey(tk)
-  const prev = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` })()
+  const prev = PREV_MONTH_KEY
 
   const sum = (list, key) => list.reduce((n, s) => n + s[key], 0)
   const todaySales = sum(db.sales.filter((s) => s.date === tk), 'total')
@@ -955,12 +984,10 @@ function Reports({ db }) {
   const totalReturns = db.returns.reduce((n, r) => n + r.amount, 0)
   const profit = db.sales.reduce((n, s) => n + s.profit, 0)
 
-  const now = new Date()
   const months = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    const list = db.sales.filter((s) => monthKey(s.date) === key)
-    return { label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, total: list.reduce((n, s) => n + s.total, 0), profit: list.reduce((n, s) => n + s.profit, 0), count: list.length }
+    const idx = NOW_MONTH_INDEX - (5 - i)
+    const list = db.sales.filter((s) => monthKey(s.date) === monthIndexOf(idx))
+    return { label: `${monthLabelOf(idx)} ${Math.floor(idx / 12)}`, total: list.reduce((n, s) => n + s.total, 0), profit: list.reduce((n, s) => n + s.profit, 0), count: list.length }
   })
 
   const printReport = () => {
@@ -979,7 +1006,7 @@ function Reports({ db }) {
         <tr><th>الشهر</th><th>المبيعات</th><th>الأرباح</th><th>عدد العمليات</th></tr>
         ${months.map((m) => `<tr><td>${m.label}</td><td>${money(m.total)}</td><td>${money(m.profit)}</td><td>${m.count}</td></tr>`).join('')}
       </table>
-      <footer>تم إنشاء التقرير من نظام نور فاشن</footer>`)
+      <footer>تم إنشاء التقرير من نظام طِراز</footer>`)
   }
 
   return (
@@ -1049,30 +1076,58 @@ function ProductForm({ onSave, onClose }) {
 }
 
 function SaleForm({ db, onSave, onClose }) {
+  const [isNew, setIsNew] = useState(db.products.length === 0)
   const [productId, setProductId] = useState(db.products[0]?.id || '')
   const [agentId, setAgentId] = useState(db.agents[0]?.id || '')
   const [customerId, setCustomerId] = useState(db.customers[0]?.id || '')
   const [qty, setQty] = useState(1)
   const [payment, setPayment] = useState('نقداً')
   const [paid, setPaid] = useState('')
+  const [item, setItem] = useState({ name: '', size: 'فري سايز', color: 'أسود', buy: '', sell: '', commission: '', stock: '' })
 
   const product = db.products.find((p) => p.id === productId)
   const agent = db.agents.find((a) => a.id === agentId)
-  const total = product ? product.sell * qty : 0
   const bonus = agent ? levelOf(agent).bonus : 0
-  const commission = product ? Math.round(product.commission * qty * (1 + bonus / 100)) : 0
-  const profit = product ? (product.sell - product.buy) * qty : 0
+  const unitPrice = isNew ? Number(item.sell) || 0 : product?.sell || 0
+  const unitCommission = isNew ? Number(item.commission) || 0 : product?.commission || 0
+  const available = isNew ? Number(item.stock) || 0 : product?.stock || 0
+  const total = unitPrice * qty
+  const commission = Math.round(unitCommission * qty * (1 + bonus / 100))
+  const profit = isNew ? (unitPrice - (Number(item.buy) || 0)) * qty : (product ? (product.sell - product.buy) * qty : 0)
   const paidValue = payment === 'نقداً' ? total : Math.min(Number(paid || 0), total)
   const remaining = total - paidValue
-  const overStock = product ? qty > product.stock : true
+  const overStock = qty > available
+  const invalidNew = isNew && (!item.name.trim() || unitPrice <= 0)
+  const set = (key, value) => setItem((prev) => ({ ...prev, [key]: value }))
+
+  const toggleNew = () => {
+    setIsNew((prev) => {
+      const next = !prev
+      if (next && !item.stock) set('stock', String(qty))
+      return next
+    })
+  }
 
   const submit = (e) => {
     e.preventDefault()
-    if (!product || overStock || qty < 1) return
-    onSave({
-      productId, productName: product.name, customerId, agentId, qty, total, commission, profit,
+    if (overStock || qty < 1 || invalidNew) return
+    const base = {
+      customerId, agentId, qty, total, commission, profit,
       paid: paidValue, remaining, status: remaining > 0 ? 'آجل' : 'مدفوعة',
-    })
+    }
+    if (isNew) {
+      onSave({
+        ...base,
+        newProduct: {
+          name: item.name.trim(), size: item.size.trim(), color: item.color.trim(),
+          stock: Number(item.stock) || 0, buy: Number(item.buy) || 0,
+          sell: unitPrice, commission: unitCommission, image: '',
+        },
+      })
+    } else {
+      if (!product) return
+      onSave({ ...base, productId })
+    }
     onClose()
   }
 
@@ -1090,11 +1145,30 @@ function SaleForm({ db, onSave, onClose }) {
           {db.agents.map((a) => <option key={a.id} value={a.id}>{a.name} · {levelOf(a).name}</option>)}
         </select>
       </Field>
-      <Field label="القطعة" full>
-        <select value={productId} onChange={(e) => setProductId(e.target.value)}>
-          {db.products.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sell)} (متاح {p.stock})</option>)}
-        </select>
-      </Field>
+
+      {!isNew ? (
+        <Field label="القطعة" full>
+          <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+            {db.products.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sell)} (متاح {p.stock})</option>)}
+          </select>
+        </Field>
+      ) : (
+        <div className="new-item">
+          <div className="new-item-head"><span>صنف جديد</span><span className="chip chip-gold">يُضاف للمخزون تلقائياً</span></div>
+          <Field label="اسم القطعة" full><input required value={item.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: فستان سهرة" /></Field>
+          <Field label="المقاس"><input value={item.size} onChange={(e) => set('size', e.target.value)} /></Field>
+          <Field label="اللون"><input value={item.color} onChange={(e) => set('color', e.target.value)} /></Field>
+          <Field label="سعر الشراء"><input type="number" min="0" step="any" value={item.buy} onChange={(e) => set('buy', e.target.value)} /></Field>
+          <Field label="سعر البيع"><input type="number" min="0" step="any" required value={item.sell} onChange={(e) => set('sell', e.target.value)} /></Field>
+          <Field label="العمولة"><input type="number" min="0" step="any" value={item.commission} onChange={(e) => set('commission', e.target.value)} /></Field>
+          <Field label="الكمية بالمخزون"><input type="number" min="0" value={item.stock} onChange={(e) => set('stock', e.target.value)} /></Field>
+        </div>
+      )}
+
+      <button type="button" className="link new-toggle" onClick={toggleNew}>
+        {isNew ? 'اختيار قطعة موجودة' : '＋ إضافة صنف جديد'}
+      </button>
+
       <Field label="الكمية"><input type="number" min="1" value={qty} onChange={(e) => setQty(Number(e.target.value) || 1)} /></Field>
       <Field label="طريقة الدفع">
         <select value={payment} onChange={(e) => setPayment(e.target.value)}>
@@ -1109,15 +1183,17 @@ function SaleForm({ db, onSave, onClose }) {
       )}
 
       <div className="summary full">
+        <div><span>سعر القطعة</span><strong>{money(unitPrice)}</strong></div>
         <div><span>الإجمالي</span><strong>{money(total)}</strong></div>
         <div><span>العمولة{bonus ? ` (+${bonus}%)` : ''}</span><strong className="gold-text">{money(commission)}</strong></div>
         <div><span>المتبقي</span><strong className={remaining > 0 ? 'danger-text' : ''}>{money(remaining)}</strong></div>
       </div>
 
-      {overStock && <p className="error full">الكمية المطلوبة أكبر من المخزون المتاح ({product?.stock ?? 0}).</p>}
+      {overStock && <p className="error full">الكمية المطلوبة أكبر من المخزون المتاح ({available}).</p>}
+      {invalidNew && <p className="error full">أكمل اسم الصنف وسعر البيع.</p>}
 
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={overStock}>حفظ البيع</button>
+        <button type="submit" className="btn btn-primary" disabled={overStock || invalidNew}>حفظ البيع</button>
         <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button>
       </div>
     </form>
@@ -1125,31 +1201,63 @@ function SaleForm({ db, onSave, onClose }) {
 }
 
 function PurchaseForm({ db, onSave, onClose }) {
+  const [isNew, setIsNew] = useState(db.products.length === 0)
   const [productId, setProductId] = useState(db.products[0]?.id || '')
   const product = db.products.find((p) => p.id === productId)
   const [qty, setQty] = useState(5)
   const [cost, setCost] = useState(product?.buy || 0)
+  const [item, setItem] = useState({ name: '', size: 'فري سايز', color: 'أسود', sell: '', commission: '' })
+  const set = (key, value) => setItem((prev) => ({ ...prev, [key]: value }))
 
   const submit = (e) => {
     e.preventDefault()
     const d = new FormData(e.currentTarget)
-    onSave({ supplier: d.get('supplier').trim(), productId, qty, cost })
+    const payload = { supplier: d.get('supplier').trim(), qty, cost }
+    if (isNew) {
+      if (!item.name.trim()) return
+      payload.newProduct = {
+        name: item.name.trim(), size: item.size.trim(), color: item.color.trim(),
+        sell: Number(item.sell) || 0, commission: Number(item.commission) || 0,
+        buy: cost, image: '',
+      }
+    } else {
+      payload.productId = productId
+    }
+    onSave(payload)
     onClose()
   }
 
   return (
     <form className="form" onSubmit={submit}>
       <Field label="المورد" full><input name="supplier" required defaultValue="مورد الأناقة" /></Field>
-      <Field label="القطعة" full>
-        <select value={productId} onChange={(e) => { setProductId(e.target.value); const p = db.products.find((x) => x.id === e.target.value); setCost(p?.buy || 0) }}>
-          {db.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </Field>
+
+      {!isNew ? (
+        <Field label="القطعة" full>
+          <select value={productId} onChange={(e) => { setProductId(e.target.value); const p = db.products.find((x) => x.id === e.target.value); setCost(p?.buy || 0) }}>
+            {db.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </Field>
+      ) : (
+        <div className="new-item">
+          <div className="new-item-head"><span>صنف جديد</span><span className="chip chip-gold">يُضاف للمخزون تلقائياً</span></div>
+          <Field label="اسم القطعة" full><input required value={item.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: فستان سهرة" /></Field>
+          <Field label="المقاس"><input value={item.size} onChange={(e) => set('size', e.target.value)} /></Field>
+          <Field label="اللون"><input value={item.color} onChange={(e) => set('color', e.target.value)} /></Field>
+          <Field label="سعر البيع"><input type="number" min="0" step="any" value={item.sell} onChange={(e) => set('sell', e.target.value)} /></Field>
+          <Field label="العمولة"><input type="number" min="0" step="any" value={item.commission} onChange={(e) => set('commission', e.target.value)} /></Field>
+        </div>
+      )}
+
+      <button type="button" className="link new-toggle" onClick={() => setIsNew((v) => !v)}>
+        {isNew ? 'اختيار قطعة موجودة' : '＋ إضافة صنف جديد'}
+      </button>
+
       <Field label="الكمية"><input type="number" min="1" value={qty} onChange={(e) => setQty(Number(e.target.value) || 1)} /></Field>
       <Field label="سعر الوحدة"><input type="number" min="0" step="any" value={cost} onChange={(e) => setCost(Number(e.target.value) || 0)} /></Field>
       <div className="summary full">
-        <div><span>إجمالي الفاتورة</span><strong>{money(qty * cost)}</strong></div>
-        <div><span>المخزون بعد الإضافة</span><strong>{(product?.stock || 0) + qty} قطعة</strong></div>
+        <div><span>سعر القطعة</span><strong>{money(cost)}</strong></div>
+        <div><span>الإجمالي</span><strong>{money(qty * cost)}</strong></div>
+        <div><span>المخزون بعد الإضافة</span><strong>{(isNew ? 0 : product?.stock || 0) + qty} قطعة</strong></div>
       </div>
       <div className="form-actions">
         <button type="submit" className="btn btn-primary">حفظ المشتريات</button>
