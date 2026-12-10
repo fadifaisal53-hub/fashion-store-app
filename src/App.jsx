@@ -15,6 +15,8 @@ const monthLabelOf = (idx) => MONTHS[((idx % 12) + 12) % 12]
 const PREV_MONTH_KEY = monthIndexOf(NOW_MONTH_INDEX - 1)
 
 const money = (n) => `${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })} ج.م`
+const parseSizes = (text) => String(text || '').split(/[,،]/).map((s) => s.trim()).filter(Boolean)
+const sizesLabel = (sizes) => (sizes?.length ? sizes.join(' · ') : 'مقاس واحد')
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const todayKey = () => iso(new Date())
 const monthKey = (date) => (date || '').slice(0, 7)
@@ -56,7 +58,6 @@ const NAV = [
   ['debt', 'الديون والسداد', 'debt'],
   ['agents', 'المسوقات', 'agents'],
   ['users', 'الحسابات', 'users'],
-  ['reports', 'التقارير', 'reports'],
 ]
 
 const PAGE_TITLES = Object.fromEntries(NAV.map(([key, label]) => [key, label]))
@@ -77,12 +78,12 @@ function seedData() {
   const back = (m, day) => iso(new Date(now.getFullYear(), now.getMonth() - m, day))
 
   const products = [
-    { id: 'p1', name: 'عباية مخملية ذهبية', size: 'فري سايز', color: 'أسود', stock: 4, buy: 320, sell: 580, commission: 45, image: '' },
-    { id: 'p2', name: 'فستان سهرة ساتان', size: 'M', color: 'كريمي', stock: 2, buy: 410, sell: 790, commission: 65, image: '' },
-    { id: 'p3', name: 'طقم قطعتين كلاسيكي', size: 'L', color: 'بيج', stock: 8, buy: 260, sell: 520, commission: 40, image: '' },
-    { id: 'p4', name: 'شال حريري مطبوع', size: 'فري سايز', color: 'ذهبي', stock: 12, buy: 90, sell: 210, commission: 18, image: '' },
-    { id: 'p5', name: 'حقيبة جلد صغيرة', size: 'فري سايز', color: 'بني', stock: 3, buy: 180, sell: 390, commission: 30, image: '' },
-    { id: 'p6', name: 'قفطان مطرز', size: 'M', color: 'أخضر زيتي', stock: 5, buy: 350, sell: 640, commission: 50, image: '' },
+    { id: 'p1', name: 'عباية مخملية ذهبية', sizes: ['S', 'M', 'L', 'XL'], color: 'أسود', stock: 4, buy: 320, sell: 580, commission: 45, image: '' },
+    { id: 'p2', name: 'فستان سهرة ساتان', sizes: ['S', 'M', 'L'], color: 'كريمي', stock: 2, buy: 410, sell: 790, commission: 65, image: '' },
+    { id: 'p3', name: 'طقم قطعتين كلاسيكي', sizes: ['M', 'L', 'XL'], color: 'بيج', stock: 8, buy: 260, sell: 520, commission: 40, image: '' },
+    { id: 'p4', name: 'شال حريري مطبوع', sizes: ['فري سايز'], color: 'ذهبي', stock: 12, buy: 90, sell: 210, commission: 18, image: '' },
+    { id: 'p5', name: 'حقيبة جلد صغيرة', sizes: ['فري سايز'], color: 'بني', stock: 3, buy: 180, sell: 390, commission: 30, image: '' },
+    { id: 'p6', name: 'قفطان مطرز', sizes: ['M', 'L'], color: 'أخضر زيتي', stock: 5, buy: 350, sell: 640, commission: 50, image: '' },
   ]
 
   const agents = [
@@ -138,6 +139,11 @@ function loadData() {
     if (!raw) return seedData()
     const data = JSON.parse(raw)
     if (!data || !data.products || !data.sales) throw new Error('invalid data')
+    data.products = data.products.map((p) => {
+      if (Array.isArray(p.sizes)) return p
+      const { size, ...rest } = p
+      return { ...rest, sizes: size ? [size] : [] }
+    })
     return data
   } catch {
     localStorage.removeItem(STORAGE)
@@ -181,7 +187,7 @@ function invoiceText(sale, customer) {
   return [
     `فاتورة ${sale.invoice} — طِراز`,
     `العميلة: ${customer?.name || sale.customerName || 'عميلة نقدية'}`,
-    `القطعة: ${sale.productName} × ${sale.qty}`,
+    `القطعة: ${sale.productName}${sale.size ? ` (${sale.size})` : ''} × ${sale.qty}`,
     `الإجمالي: ${money(sale.total)}`,
     `المدفوع: ${money(sale.paid)}`,
     `المتبقي: ${money(sale.total - sale.paid)}`,
@@ -205,6 +211,7 @@ function printSale(sale, db) {
       <tr><th>العميلة</th><td>${customer?.name || sale.customerName || 'عميلة نقدية'}</td></tr>
       <tr><th>المسوقة</th><td>${sale.agentName || 'بدون'}</td></tr>
       <tr><th>القطعة</th><td>${sale.productName}</td></tr>
+      <tr><th>المقاس</th><td>${sale.size || '—'}</td></tr>
       <tr><th>الكمية</th><td>${sale.qty}</td></tr>
       <tr><th>الإجمالي</th><td>${money(sale.total)}</td></tr>
       <tr><th>المدفوع</th><td>${money(sale.paid)}</td></tr>
@@ -434,7 +441,6 @@ export default function App() {
         {page === 'debt' && <Debt db={db} onPay={(payload) => setModal({ type: 'payment', payload })} />}
         {page === 'agents' && <Agents db={db} onPayout={(payload) => setModal({ type: 'payout', payload })} />}
         {page === 'users' && <Users onReset={resetData} />}
-        {page === 'reports' && <Reports db={db} />}
       </main>
 
       {modal && (
@@ -595,7 +601,7 @@ function Home({ db, go }) {
             {low.slice(0, 4).map((p) => (
               <div className="list-row" key={p.id}>
                 <ProductMedia product={p} small />
-                <div className="list-main"><strong>{p.name}</strong><small>{p.size} · {p.color}</small></div>
+                <div className="list-main"><strong>{p.name}</strong><small>{sizesLabel(p.sizes)} · {p.color}</small></div>
                 <span className={`chip ${p.stock <= 2 ? 'chip-red' : 'chip-gold'}`}>{p.stock} قطع</span>
               </div>
             ))}
@@ -644,7 +650,7 @@ function ProductMedia({ product, small }) {
 
 function Products({ db, onAdd }) {
   const [query, setQuery] = useState('')
-  const list = db.products.filter((p) => `${p.name} ${p.size} ${p.color}`.includes(query.trim()))
+  const list = db.products.filter((p) => `${p.name} ${(p.sizes || []).join(' ')} ${p.color}`.includes(query.trim()))
 
   return (
     <section className="card table-card">
@@ -671,7 +677,7 @@ function Products({ db, onAdd }) {
               </div>
               <div className="product-body">
                 <h3 className="product-name">{p.name}</h3>
-                <div className="product-meta">{p.size} · {p.color}</div>
+                <div className="product-meta">{sizesLabel(p.sizes)} · {p.color}</div>
                 <div className="product-row">
                   <span>سعر البيع</span>
                   <strong>{money(p.sell)}</strong>
@@ -697,12 +703,33 @@ function Sales({ db, onNew }) {
   const [query, setQuery] = useState('')
   const list = db.sales.filter((s) => `${s.invoice} ${s.customerName}`.includes(query.trim()))
 
+  const total = db.sales.reduce((n, s) => n + s.total, 0)
+  const due = db.sales.reduce((n, s) => n + (s.total - s.paid), 0)
+
   const exportCSV = () => downloadCSV('sales.csv', [
-    ['رقم الفاتورة', 'التاريخ', 'العميلة', 'المسوقة', 'القطعة', 'الكمية', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة'],
-    ...db.sales.map((s) => [s.invoice, s.date, s.customerName, s.agentName, s.productName, s.qty, s.total, s.paid, s.total - s.paid, s.status]),
+    ['رقم الفاتورة', 'التاريخ', 'العميلة', 'المسوقة', 'القطعة', 'المقاس', 'الكمية', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة'],
+    ...db.sales.map((s) => [s.invoice, s.date, s.customerName, s.agentName, s.productName, s.size || '', s.qty, s.total, s.paid, s.total - s.paid, s.status]),
   ])
 
+  const printList = () => printDocument('تقرير المبيعات', `
+    <h1>طِراز <span class="gold">· تقرير المبيعات</span></h1>
+    <p style="font-size:11px;color:#8B887B">${TODAY_LABEL} · ${db.sales.length} عملية</p>
+    <table>
+      <tr><th>الإجمالي</th><th>المحصّل</th><th>المتبقي</th></tr>
+      <tr><td>${money(total)}</td><td>${money(total - due)}</td><td>${money(due)}</td></tr>
+    </table>
+    <table>
+      <tr><th>الفاتورة</th><th>العميلة</th><th>القطعة</th><th>الإجمالي</th><th>الحالة</th></tr>
+      ${db.sales.map((s) => `<tr><td>${s.invoice}</td><td>${s.customerName}</td><td>${s.productName}${s.size ? ` · ${s.size}` : ''}</td><td>${money(s.total)}</td><td>${s.status}</td></tr>`).join('')}
+    </table>`)
+
   return (
+    <>
+      <section className="metrics cols-3">
+        <Metric label="عدد العمليات" value={db.sales.length} />
+        <Metric label="إجمالي المبيعات" value={money(total)} />
+        <Metric label="المتبقي على العملاء" value={money(due)} tone="gold" />
+      </section>
     <section className="card table-card">
       <div className="toolbar">
         <div className="search">
@@ -710,6 +737,7 @@ function Sales({ db, onNew }) {
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث برقم الفاتورة أو العميلة..." aria-label="بحث المبيعات" />
         </div>
         <div className="toolbar-end">
+          <button type="button" className="btn btn-outline btn-sm" onClick={printList}><Icon name="print" size={14} />طباعة / PDF</button>
           <button type="button" className="btn btn-outline btn-sm" onClick={exportCSV}>تصدير CSV</button>
           <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={14} />بيع جديد</button>
         </div>
@@ -734,7 +762,7 @@ function Sales({ db, onNew }) {
                     <td className="mono">{s.invoice}</td>
                     <td>{s.customerName}</td>
                     <td>{s.agentName}</td>
-                    <td className="hide-sm">{s.productName}</td>
+                    <td className="hide-sm">{s.productName}{s.size ? ` · ${s.size}` : ''}</td>
                     <td className="strong">{money(s.total)}</td>
                     <td className="hide-sm">{money(s.total - s.paid)}</td>
                     <td><span className={`chip ${s.status === 'مدفوعة' ? 'chip-green' : 'chip-red'}`}>{s.status}</span></td>
@@ -753,6 +781,7 @@ function Sales({ db, onNew }) {
         </div>
       )}
     </section>
+    </>
   )
 }
 
@@ -761,11 +790,31 @@ function Sales({ db, onNew }) {
 /* ------------------------------------------------------------------ */
 
 function Purchases({ db, onNew }) {
+  const total = db.purchases.reduce((n, p) => n + p.qty * p.cost, 0)
+  const printList = () => printDocument('تقرير المشتريات', `
+    <h1>طِراز <span class="gold">· تقرير المشتريات</span></h1>
+    <p style="font-size:11px;color:#8B887B">${TODAY_LABEL} · ${db.purchases.length} فاتورة</p>
+    <table>
+      <tr><th>إجمالي المشتريات</th><th>ديون الموردين</th></tr>
+      <tr><td>${money(total)}</td><td>${money(db.supplierDebt)}</td></tr>
+    </table>
+    <table>
+      <tr><th>المورد</th><th>القطعة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>التاريخ</th></tr>
+      ${db.purchases.map((p) => `<tr><td>${p.supplier}</td><td>${p.productName}</td><td>${p.qty}</td><td>${money(p.cost)}</td><td>${money(p.qty * p.cost)}</td><td>${p.date}</td></tr>`).join('')}
+    </table>`)
+
   return (
+    <>
+      <section className="metrics cols-3">
+        <Metric label="عدد الفواتير" value={db.purchases.length} />
+        <Metric label="إجمالي المشتريات" value={money(total)} />
+        <Metric label="ديون الموردين" value={money(db.supplierDebt)} tone="gold" />
+      </section>
     <section className="card table-card">
       <div className="toolbar">
         <span className="chip">ديون الموردين: {money(db.supplierDebt)}</span>
         <div className="toolbar-end">
+          <button type="button" className="btn btn-outline btn-sm" onClick={printList}><Icon name="print" size={14} />طباعة / PDF</button>
           <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={14} />شراء جديد</button>
         </div>
       </div>
@@ -787,15 +836,37 @@ function Purchases({ db, onNew }) {
         </div>
       )}
     </section>
+    </>
   )
 }
 
 function Returns({ db, onNew }) {
+  const total = db.returns.reduce((n, r) => n + r.amount, 0)
+  const pieces = db.returns.reduce((n, r) => n + r.qty, 0)
+  const printList = () => printDocument('تقرير المرتجعات', `
+    <h1>طِراز <span class="gold">· تقرير المرتجعات</span></h1>
+    <p style="font-size:11px;color:#8B887B">${TODAY_LABEL} · ${db.returns.length} مرتجع</p>
+    <table>
+      <tr><th>قيمة المرتجعات</th><th>القطع المعادة</th></tr>
+      <tr><td>${money(total)}</td><td>${pieces}</td></tr>
+    </table>
+    <table>
+      <tr><th>الفاتورة</th><th>العميلة</th><th>القطعة</th><th>الكمية</th><th>المبلغ</th><th>السبب</th><th>التاريخ</th></tr>
+      ${db.returns.map((r) => `<tr><td>${r.invoice}</td><td>${r.customerName}</td><td>${r.productName}</td><td>${r.qty}</td><td>${money(r.amount)}</td><td>${r.reason}</td><td>${r.date}</td></tr>`).join('')}
+    </table>`)
+
   return (
+    <>
+      <section className="metrics cols-3">
+        <Metric label="عدد المرتجعات" value={db.returns.length} />
+        <Metric label="قيمة المرتجعات" value={money(total)} />
+        <Metric label="قطع أُعيدت للمخزون" value={pieces} tone="gold" />
+      </section>
     <section className="card table-card">
       <div className="toolbar">
         <span className="chip">{db.returns.length} مرتجع</span>
         <div className="toolbar-end">
+          <button type="button" className="btn btn-outline btn-sm" onClick={printList}><Icon name="print" size={14} />طباعة / PDF</button>
           <button type="button" className="btn btn-primary btn-sm" onClick={onNew}><Icon name="plus" size={14} />مرتجع جديد</button>
         </div>
       </div>
@@ -817,6 +888,7 @@ function Returns({ db, onNew }) {
         </div>
       )}
     </section>
+    </>
   )
 }
 
@@ -826,11 +898,20 @@ function Returns({ db, onNew }) {
 
 function Customers({ db, onAdd }) {
   const lastSale = (id) => db.sales.find((s) => s.customerId === id)?.date || '—'
+  const printList = () => printDocument('كشف العميلات', `
+    <h1>طِراز <span class="gold">· كشف العميلات</span></h1>
+    <p style="font-size:11px;color:#8B887B">${TODAY_LABEL} · ${db.customers.length} عميلة</p>
+    <table>
+      <tr><th>العميلة</th><th>الهاتف</th><th>إجمالي المشتريات</th><th>الرصيد المتبقي</th></tr>
+      ${db.customers.map((c) => `<tr><td>${c.name}</td><td dir="ltr">${c.phone}</td><td>${money(c.purchases)}</td><td>${money(c.balance)}</td></tr>`).join('')}
+    </table>`)
+
   return (
     <section className="card table-card">
       <div className="toolbar">
         <span className="chip">{db.customers.length} عميلة</span>
         <div className="toolbar-end">
+          <button type="button" className="btn btn-outline btn-sm" onClick={printList}><Icon name="print" size={14} />طباعة / PDF</button>
           <button type="button" className="btn btn-primary btn-sm" onClick={onAdd}><Icon name="plus" size={14} />إضافة عميلة</button>
         </div>
       </div>
@@ -856,7 +937,24 @@ function Customers({ db, onAdd }) {
 
 function Debt({ db, onPay }) {
   const debtors = db.customers.filter((c) => c.balance > 0)
+  const receivable = db.customers.reduce((n, c) => n + c.balance, 0)
+  const printStatement = () => printDocument('كشف الديون', `
+    <h1>طِراز <span class="gold">· كشف الديون</span></h1>
+    <p style="font-size:11px;color:#8B887B">${TODAY_LABEL}</p>
+    <table>
+      <tr><th>البيان</th><th>المبلغ</th></tr>
+      <tr><td>ديون العملاء (لك)</td><td>${money(receivable)}</td></tr>
+      <tr><td>ديون الموردين (عليك)</td><td>${money(db.supplierDebt)}</td></tr>
+    </table>
+    <table>
+      <tr><th>العميلة</th><th>الهاتف</th><th>المتبقي</th></tr>
+      ${db.customers.filter((c) => c.balance > 0).map((c) => `<tr><td>${c.name}</td><td dir="ltr">${c.phone}</td><td>${money(c.balance)}</td></tr>`).join('')}
+    </table>`)
   return (
+    <>
+      <div className="page-tools">
+        <button type="button" className="btn btn-outline btn-sm" onClick={printStatement}><Icon name="print" size={14} />طباعة كشف الديون</button>
+      </div>
     <section className="grid-2">
       <div className="card">
         <div className="card-head"><div><div className="kicker">مستحقات لك</div><h3 className="card-title">ديون العملاء</h3></div><span className="chip chip-gold">{money(db.customers.reduce((n, c) => n + c.balance, 0))}</span></div>
@@ -892,11 +990,25 @@ function Debt({ db, onPay }) {
         </div>
       </div>
     </section>
+    </>
   )
 }
 
 function Agents({ db, onPayout }) {
+  const due = db.agents.reduce((n, a) => n + a.commissionDue, 0)
+  const printList = () => printDocument('تقرير العمولات', `
+    <h1>طِراز <span class="gold">· العمولات</span></h1>
+    <p style="font-size:11px;color:#8B887B">${TODAY_LABEL} · مستحق ${money(due)}</p>
+    <table>
+      <tr><th>المسوقة</th><th>المستوى</th><th>المبيعات</th><th>مستحق</th><th>مدفوع</th></tr>
+      ${db.agents.map((a) => `<tr><td>${a.name}</td><td>${levelOf(a).name}</td><td>${money(a.salesTotal)}</td><td>${money(a.commissionDue)}</td><td>${money(a.paid)}</td></tr>`).join('')}
+    </table>`)
+
   return (
+    <>
+      <div className="page-tools">
+        <button type="button" className="btn btn-outline btn-sm" onClick={printList}><Icon name="print" size={14} />طباعة العمولات</button>
+      </div>
     <section className="agent-grid">
       {db.agents.map((a) => {
         const level = levelOf(a)
@@ -917,6 +1029,7 @@ function Agents({ db, onPayout }) {
         )
       })}
     </section>
+    </>
   )
 }
 
@@ -978,99 +1091,81 @@ function Users({ onReset }) {
   )
 }
 
-function Reports({ db }) {
-  const totalSales = db.sales.reduce((n, s) => n + s.total, 0)
-  const totalPurchases = db.purchases.reduce((n, p) => n + p.qty * p.cost, 0)
-  const totalReturns = db.returns.reduce((n, r) => n + r.amount, 0)
-  const profit = db.sales.reduce((n, s) => n + s.profit, 0)
-
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const idx = NOW_MONTH_INDEX - (5 - i)
-    const list = db.sales.filter((s) => monthKey(s.date) === monthIndexOf(idx))
-    return { label: `${monthLabelOf(idx)} ${Math.floor(idx / 12)}`, total: list.reduce((n, s) => n + s.total, 0), profit: list.reduce((n, s) => n + s.profit, 0), count: list.length }
-  })
-
-  const printReport = () => {
-    printDocument('تقرير نور فاشن', `
-      <h1>نور فاشن <span class="gold">· تقرير شامل</span></h1>
-      <p style="font-size:11px;color:#8B887B">${todayKey()}</p>
-      <table>
-        <tr><th>إجمالي المبيعات</th><td>${money(totalSales)}</td></tr>
-        <tr><th>إجمالي المشتريات</th><td>${money(totalPurchases)}</td></tr>
-        <tr><th>المرتجعات</th><td>${money(totalReturns)}</td></tr>
-        <tr><th>صافي الأرباح</th><td>${money(profit)}</td></tr>
-        <tr><th>ديون العملاء</th><td>${money(db.customers.reduce((n, c) => n + c.balance, 0))}</td></tr>
-        <tr><th>ديون الموردين</th><td>${money(db.supplierDebt)}</td></tr>
-      </table>
-      <table>
-        <tr><th>الشهر</th><th>المبيعات</th><th>الأرباح</th><th>عدد العمليات</th></tr>
-        ${months.map((m) => `<tr><td>${m.label}</td><td>${money(m.total)}</td><td>${money(m.profit)}</td><td>${m.count}</td></tr>`).join('')}
-      </table>
-      <footer>تم إنشاء التقرير من نظام طِراز</footer>`)
-  }
-
-  return (
-    <>
-      <section className="metrics">
-        <Metric label="إجمالي المبيعات" value={money(totalSales)} />
-        <Metric label="إجمالي المشتريات" value={money(totalPurchases)} />
-        <Metric label="المرتجعات" value={money(totalReturns)} />
-        <Metric label="صافي الأرباح" value={money(profit)} tone="gold" />
-      </section>
-
-      <section className="card table-card">
-        <div className="card-head">
-          <div><div className="kicker">التحليل</div><h3 className="card-title">ملخص آخر 6 أشهر</h3></div>
-          <div className="toolbar-end">
-            <button type="button" className="btn btn-outline btn-sm" onClick={printReport}><Icon name="print" size={14} />طباعة / PDF</button>
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => downloadCSV('report.csv', [['الشهر', 'المبيعات', 'الأرباح', 'عدد العمليات'], ...months.map((m) => [m.label, m.total, m.profit, m.count])])}>تصدير CSV</button>
-          </div>
-        </div>
-        <div className="table-scroll">
-          <table className="table">
-            <thead><tr><th>الشهر</th><th>المبيعات</th><th>الأرباح</th><th>عدد العمليات</th></tr></thead>
-            <tbody>
-              {months.map((m) => (
-                <tr key={m.label}><td>{m.label}</td><td>{money(m.total)}</td><td>{money(m.profit)}</td><td>{m.count}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </>
-  )
-}
-
 /* ------------------------------------------------------------------ */
 /*  Forms                                                              */
 /* ------------------------------------------------------------------ */
 
-function Field({ label, children, full }) {
-  return <label className={`field${full ? ' full' : ''}`}><span>{label}</span>{children}</label>
+function Field({ label, children, full, hint, required }) {
+  return (
+    <label className={`field${full ? ' full' : ''}`}>
+      <span className="field-label">{label}{required && <b className="req">*</b>}</span>
+      {children}
+      {hint && <small className="field-hint">{hint}</small>}
+    </label>
+  )
 }
 
 function ProductForm({ onSave, onClose }) {
+  const [form, setForm] = useState({ name: '', sizes: 'S, M, L', color: 'أسود', image: '', buy: '', sell: '', commission: '', stock: '1' })
+  const set = (key, value) => setForm((prev) => ({ ...prev, [key]: value }))
+  const profit = (Number(form.sell) || 0) - (Number(form.buy) || 0)
+
   const submit = (e) => {
     e.preventDefault()
-    const d = new FormData(e.currentTarget)
     onSave({
-      name: d.get('name').trim(), size: d.get('size').trim(), color: d.get('color').trim(),
-      stock: Number(d.get('stock')), buy: Number(d.get('buy')), sell: Number(d.get('sell')),
-      commission: Number(d.get('commission')), image: d.get('image').trim(),
+      name: form.name.trim(),
+      sizes: parseSizes(form.sizes),
+      color: form.color.trim(),
+      stock: Number(form.stock) || 0,
+      buy: Number(form.buy) || 0,
+      sell: Number(form.sell) || 0,
+      commission: Number(form.commission) || 0,
+      image: form.image.trim(),
     })
     onClose()
   }
+
   return (
     <form className="form" onSubmit={submit}>
-      <Field label="اسم القطعة" full><input name="name" required placeholder="مثال: فستان سهرة" /></Field>
-      <Field label="المقاس"><input name="size" required defaultValue="فري سايز" /></Field>
-      <Field label="اللون"><input name="color" required defaultValue="أسود" /></Field>
-      <Field label="الكمية في المخزون"><input name="stock" type="number" min="0" required defaultValue="1" /></Field>
-      <Field label="سعر الشراء"><input name="buy" type="number" min="0" step="any" required /></Field>
-      <Field label="سعر البيع"><input name="sell" type="number" min="0" step="any" required /></Field>
-      <Field label="عمولة المسوقة / المندوب"><input name="commission" type="number" min="0" step="any" required /></Field>
-      <Field label="رابط الصورة (اختياري)" full><input name="image" type="url" placeholder="https://..." /></Field>
-      <div className="form-actions"><button type="submit" className="btn btn-primary">حفظ القطعة</button></div>
+      <fieldset className="form-section">
+        <legend>بيانات القطعة</legend>
+        <Field label="اسم القطعة" required full>
+          <input required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: فستان سهرة" />
+        </Field>
+        <Field label="المقاسات" hint="افصل بينها بفاصلة: S, M, L">
+          <input value={form.sizes} onChange={(e) => set('sizes', e.target.value)} placeholder="S, M, L" />
+        </Field>
+        <Field label="اللون"><input value={form.color} onChange={(e) => set('color', e.target.value)} /></Field>
+        <Field label="رابط الصورة (اختياري)" full>
+          <input type="url" value={form.image} onChange={(e) => set('image', e.target.value)} placeholder="https://..." />
+        </Field>
+      </fieldset>
+
+      <fieldset className="form-section">
+        <legend>التسعير والمخزون</legend>
+        <Field label="سعر الشراء" required>
+          <input type="number" min="0" step="any" required value={form.buy} onChange={(e) => set('buy', e.target.value)} />
+        </Field>
+        <Field label="سعر البيع" required>
+          <input type="number" min="0" step="any" required value={form.sell} onChange={(e) => set('sell', e.target.value)} />
+        </Field>
+        <Field label="عمولة المسوقة / المندوب">
+          <input type="number" min="0" step="any" value={form.commission} onChange={(e) => set('commission', e.target.value)} />
+        </Field>
+        <Field label="الكمية في المخزون">
+          <input type="number" min="0" value={form.stock} onChange={(e) => set('stock', e.target.value)} />
+        </Field>
+        <div className="summary full">
+          <div><span>سعر البيع</span><strong>{money(Number(form.sell) || 0)}</strong></div>
+          <div><span>الربح للقطعة</span><strong className={profit < 0 ? 'danger-text' : 'gold-text'}>{money(profit)}</strong></div>
+          <div><span>عدد المقاسات</span><strong>{parseSizes(form.sizes).length}</strong></div>
+        </div>
+      </fieldset>
+
+      <div className="form-actions">
+        <button type="submit" className="btn btn-primary">حفظ القطعة</button>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button>
+      </div>
     </form>
   )
 }
@@ -1078,15 +1173,18 @@ function ProductForm({ onSave, onClose }) {
 function SaleForm({ db, onSave, onClose }) {
   const [isNew, setIsNew] = useState(db.products.length === 0)
   const [productId, setProductId] = useState(db.products[0]?.id || '')
+  const [size, setSize] = useState('')
   const [agentId, setAgentId] = useState(db.agents[0]?.id || '')
   const [customerId, setCustomerId] = useState(db.customers[0]?.id || '')
   const [qty, setQty] = useState(1)
   const [payment, setPayment] = useState('نقداً')
   const [paid, setPaid] = useState('')
-  const [item, setItem] = useState({ name: '', size: 'فري سايز', color: 'أسود', buy: '', sell: '', commission: '', stock: '' })
+  const [item, setItem] = useState({ name: '', sizes: 'M', color: 'أسود', buy: '', sell: '', commission: '', stock: '' })
 
   const product = db.products.find((p) => p.id === productId)
   const agent = db.agents.find((a) => a.id === agentId)
+  const sizeOptions = isNew ? parseSizes(item.sizes) : product?.sizes || []
+  const chosenSize = sizeOptions.includes(size) ? size : sizeOptions[0] || ''
   const bonus = agent ? levelOf(agent).bonus : 0
   const unitPrice = isNew ? Number(item.sell) || 0 : product?.sell || 0
   const unitCommission = isNew ? Number(item.commission) || 0 : product?.commission || 0
@@ -1101,25 +1199,22 @@ function SaleForm({ db, onSave, onClose }) {
   const set = (key, value) => setItem((prev) => ({ ...prev, [key]: value }))
 
   const toggleNew = () => {
-    setIsNew((prev) => {
-      const next = !prev
-      if (next && !item.stock) set('stock', String(qty))
-      return next
-    })
+    if (!isNew && !item.stock) set('stock', String(qty))
+    setIsNew(!isNew)
   }
 
   const submit = (e) => {
     e.preventDefault()
     if (overStock || qty < 1 || invalidNew) return
     const base = {
-      customerId, agentId, qty, total, commission, profit,
+      customerId, agentId, size: chosenSize, qty, total, commission, profit,
       paid: paidValue, remaining, status: remaining > 0 ? 'آجل' : 'مدفوعة',
     }
     if (isNew) {
       onSave({
         ...base,
         newProduct: {
-          name: item.name.trim(), size: item.size.trim(), color: item.color.trim(),
+          name: item.name.trim(), sizes: parseSizes(item.sizes), color: item.color.trim(),
           stock: Number(item.stock) || 0, buy: Number(item.buy) || 0,
           sell: unitPrice, commission: unitCommission, image: '',
         },
@@ -1147,16 +1242,26 @@ function SaleForm({ db, onSave, onClose }) {
       </Field>
 
       {!isNew ? (
-        <Field label="القطعة" full>
-          <select value={productId} onChange={(e) => setProductId(e.target.value)}>
-            {db.products.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sell)} (متاح {p.stock})</option>)}
-          </select>
-        </Field>
+        <>
+          <Field label="القطعة" full>
+            <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+              {db.products.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.sell)} (متاح {p.stock})</option>)}
+            </select>
+          </Field>
+          {sizeOptions.length > 0 && (
+            <Field label="المقاس">
+              <select value={chosenSize} onChange={(e) => setSize(e.target.value)}>
+                {sizeOptions.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </Field>
+          )}
+          <div className="field"><span className="field-label">المتاح بالمخزون</span><div className="field-static">{available} قطعة</div></div>
+        </>
       ) : (
         <div className="new-item">
           <div className="new-item-head"><span>صنف جديد</span><span className="chip chip-gold">يُضاف للمخزون تلقائياً</span></div>
           <Field label="اسم القطعة" full><input required value={item.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: فستان سهرة" /></Field>
-          <Field label="المقاس"><input value={item.size} onChange={(e) => set('size', e.target.value)} /></Field>
+          <Field label="المقاسات" hint="افصل بفاصلة: S, M, L"><input value={item.sizes} onChange={(e) => set('sizes', e.target.value)} /></Field>
           <Field label="اللون"><input value={item.color} onChange={(e) => set('color', e.target.value)} /></Field>
           <Field label="سعر الشراء"><input type="number" min="0" step="any" value={item.buy} onChange={(e) => set('buy', e.target.value)} /></Field>
           <Field label="سعر البيع"><input type="number" min="0" step="any" required value={item.sell} onChange={(e) => set('sell', e.target.value)} /></Field>
@@ -1206,18 +1311,21 @@ function PurchaseForm({ db, onSave, onClose }) {
   const product = db.products.find((p) => p.id === productId)
   const [qty, setQty] = useState(5)
   const [cost, setCost] = useState(product?.buy || 0)
-  const [item, setItem] = useState({ name: '', size: 'فري سايز', color: 'أسود', sell: '', commission: '' })
+  const [item, setItem] = useState({ name: '', sizes: 'M', color: 'أسود', sell: '', commission: '' })
   const set = (key, value) => setItem((prev) => ({ ...prev, [key]: value }))
+  const sellPrice = isNew ? Number(item.sell) || 0 : product?.sell || 0
+  const expectedProfit = (sellPrice - cost) * qty
+  const invalidNew = isNew && (!item.name.trim() || sellPrice <= 0)
 
   const submit = (e) => {
     e.preventDefault()
+    if (invalidNew) return
     const d = new FormData(e.currentTarget)
     const payload = { supplier: d.get('supplier').trim(), qty, cost }
     if (isNew) {
-      if (!item.name.trim()) return
       payload.newProduct = {
-        name: item.name.trim(), size: item.size.trim(), color: item.color.trim(),
-        sell: Number(item.sell) || 0, commission: Number(item.commission) || 0,
+        name: item.name.trim(), sizes: parseSizes(item.sizes), color: item.color.trim(),
+        sell: sellPrice, commission: Number(item.commission) || 0,
         buy: cost, image: '',
       }
     } else {
@@ -1241,9 +1349,9 @@ function PurchaseForm({ db, onSave, onClose }) {
         <div className="new-item">
           <div className="new-item-head"><span>صنف جديد</span><span className="chip chip-gold">يُضاف للمخزون تلقائياً</span></div>
           <Field label="اسم القطعة" full><input required value={item.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: فستان سهرة" /></Field>
-          <Field label="المقاس"><input value={item.size} onChange={(e) => set('size', e.target.value)} /></Field>
+          <Field label="المقاسات" hint="افصل بفاصلة: S, M, L"><input value={item.sizes} onChange={(e) => set('sizes', e.target.value)} /></Field>
           <Field label="اللون"><input value={item.color} onChange={(e) => set('color', e.target.value)} /></Field>
-          <Field label="سعر البيع"><input type="number" min="0" step="any" value={item.sell} onChange={(e) => set('sell', e.target.value)} /></Field>
+          <Field label="سعر البيع" hint="لحساب الربح" required><input type="number" min="0" step="any" required value={item.sell} onChange={(e) => set('sell', e.target.value)} /></Field>
           <Field label="العمولة"><input type="number" min="0" step="any" value={item.commission} onChange={(e) => set('commission', e.target.value)} /></Field>
         </div>
       )}
@@ -1253,14 +1361,17 @@ function PurchaseForm({ db, onSave, onClose }) {
       </button>
 
       <Field label="الكمية"><input type="number" min="1" value={qty} onChange={(e) => setQty(Number(e.target.value) || 1)} /></Field>
-      <Field label="سعر الوحدة"><input type="number" min="0" step="any" value={cost} onChange={(e) => setCost(Number(e.target.value) || 0)} /></Field>
+      <Field label="سعر الشراء للوحدة"><input type="number" min="0" step="any" value={cost} onChange={(e) => setCost(Number(e.target.value) || 0)} /></Field>
       <div className="summary full">
-        <div><span>سعر القطعة</span><strong>{money(cost)}</strong></div>
+        <div><span>سعر الشراء</span><strong>{money(cost)}</strong></div>
+        <div><span>سعر البيع</span><strong>{money(sellPrice)}</strong></div>
         <div><span>الإجمالي</span><strong>{money(qty * cost)}</strong></div>
+        <div><span>الربح المتوقع</span><strong className={expectedProfit < 0 ? 'danger-text' : 'gold-text'}>{money(expectedProfit)}</strong></div>
         <div><span>المخزون بعد الإضافة</span><strong>{(isNew ? 0 : product?.stock || 0) + qty} قطعة</strong></div>
       </div>
+      {invalidNew && <p className="error full">أكمل اسم الصنف وسعر البيع.</p>}
       <div className="form-actions">
-        <button type="submit" className="btn btn-primary">حفظ المشتريات</button>
+        <button type="submit" className="btn btn-primary" disabled={invalidNew}>حفظ المشتريات</button>
         <button type="button" className="btn btn-ghost" onClick={onClose}>إلغاء</button>
       </div>
     </form>

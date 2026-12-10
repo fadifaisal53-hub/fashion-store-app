@@ -196,6 +196,9 @@ main {
 }
 .metric-delta { font-size: 10px; color: var(--green); margin-top: 6px; }
 .metric-delta.down { color: var(--red); }
+.metrics.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.page-tools { margin-top: 20px; display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ------------------------------------------------------------------ */
 /*  Cards                                                              */
@@ -538,6 +541,23 @@ main {
   font-size: 11px; font-weight: 700; color: var(--gold-ink);
 }
 .new-toggle { grid-column: 1 / -1; justify-self: start; font-size: 11px; padding: 0; }
+
+.form-section {
+  grid-column: 1 / -1;
+  margin: 0; padding: 16px 0 0;
+  border: 0; border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+}
+.form-section:first-of-type { border-top: 0; padding-top: 0; }
+.form-section legend {
+  grid-column: 1 / -1;
+  padding: 0;
+  font-size: 10px; font-weight: 700;
+  color: var(--gold-ink); letter-spacing: .4px;
+}
+.field-label { display: inline-flex; align-items: center; gap: 4px; }
+.req { color: var(--gold); }
+.field-hint { font-size: 9px; font-weight: 400; color: var(--muted); }
 .error { color: var(--red); font-size: 10px; }
 
 /* ------------------------------------------------------------------ */
@@ -595,8 +615,9 @@ main {
   .grid-2 { grid-template-columns: 1fr; }
   .hide-sm { display: none; }
   .form { grid-template-columns: 1fr; }
-  .new-item { grid-template-columns: 1fr; }
+  .new-item, .form-section { grid-template-columns: 1fr; }
   .summary { grid-template-columns: 1fr 1fr; }
+  .metrics.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toolbar { padding: 12px; }
   .search { min-width: 0; max-width: none; flex: 1 1 100%; }
   .toolbar-end { margin-inline-start: 0; width: 100%; justify-content: flex-end; }
